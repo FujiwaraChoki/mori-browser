@@ -32,6 +32,7 @@
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
 #include "chrome/browser/ui/views/mori/mori_sidebar.h"
+#include "chrome/browser/ui/views/mori/mori_sync.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
@@ -444,6 +445,9 @@ std::unique_ptr<views::View> CreateTabListHeader(
 }
 
 std::unique_ptr<views::View> CreateSidebarBar(BrowserWindowInterface* browser) {
+  // Every normal window builds this bar, so a profile's first window starts
+  // its sync (if set up).
+  StartSync(browser->GetProfile());
   return std::make_unique<SidebarBar>(browser);
 }
 

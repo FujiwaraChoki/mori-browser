@@ -1,11 +1,12 @@
 # Generate with gn gen out/Default --root-target=//chrome/browser/ui/views/mori/tests
-# Build mori_import_tests and run out/Default/mori_import_tests.
+# Build mori_import_tests (or mori_sync_tests) and run it from out/Default.
 group("all") {
   testonly = true
   deps = [
     "//:gn_all",
     ":mori_import_tests",
     ":mori_passkey_tests",
+    ":mori_sync_tests",
   ]
 }
 
@@ -23,6 +24,18 @@ executable("mori_import_tests") {
   sources = [ "mori_import_test.cc" ]
   deps = [
     "//base",
+    "//url",
+  ]
+}
+
+executable("mori_sync_tests") {
+  testonly = true
+  sources = [ "mori_sync_test.cc" ]
+  deps = [
+    "//base",
+    "//components/base32",
+    "//crypto",
+    "//net",
     "//url",
   ]
 }

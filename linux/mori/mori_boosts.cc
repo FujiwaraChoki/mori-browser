@@ -148,51 +148,96 @@ class BoostStore {
     return observers_.Add(std::move(closure));
   }
 
+  void WhenLoaded(base::OnceClosure closure) {
+    if (loaded_) {
+      std::move(closure).Run();
+    } else {
+      when_loaded_.push_back(std::move(closure));
+    }
+  }
+
+  std::map<std::string, base::Value> ForSync() const {
+    std::map<std::string, base::Value> items;
+    for (const Boost& boost : boosts_) {
+      items.emplace(boost.host, ToDict(boost));
+    }
+    return items;
+  }
+
+  void ApplySynced(
+      const std::map<std::string, std::optional<base::Value>>& changes) {
+    for (const auto& [host, value] : changes) {
+      if (host.empty()) {
+        continue;
+      }
+      std::erase_if(boosts_, [&](const Boost& b) { return b.host == host; });
+      if (value && value->is_dict()) {
+        Boost boost = FromDict(host, value->GetDict());
+        if (!boost.empty()) {
+          boosts_.push_back(std::move(boost));
+        }
+      }
+    }
+    Changed();
+  }
+
  private:
   void OnLoaded(std::optional<base::Value> value) {
     if (value && value->is_list()) {
       for (const base::Value& item : value->GetList()) {
         const base::DictValue* dict = item.GetIfDict();
         const std::string* host = dict ? dict->FindString("host") : nullptr;
-        if (!host || host->empty()) {
-          continue;
+        if (host && !host->empty()) {
+          boosts_.push_back(FromDict(*host, *dict));
         }
-        Boost boost;
-        boost.host = *host;
-        if (const std::string* css = dict->FindString("css")) {
-          boost.css = *css;
-        }
-        if (const std::string* js = dict->FindString("js")) {
-          boost.js = *js;
-        }
-        if (const base::ListValue* zapped = dict->FindList("zapped")) {
-          for (const base::Value& selector : *zapped) {
-            if (selector.is_string()) {
-              boost.zapped.push_back(selector.GetString());
-            }
-          }
-        }
-        boost.enabled = dict->FindBool("enabled").value_or(true);
-        boosts_.push_back(std::move(boost));
       }
     }
     loaded_ = true;
+    std::vector<base::OnceClosure> waiting;
+    waiting.swap(when_loaded_);
+    for (base::OnceClosure& closure : waiting) {
+      std::move(closure).Run();
+    }
     observers_.Notify();
+  }
+
+  static Boost FromDict(const std::string& host, const base::DictValue& dict) {
+    Boost boost;
+    boost.host = host;
+    if (const std::string* css = dict.FindString("css")) {
+      boost.css = *css;
+    }
+    if (const std::string* js = dict.FindString("js")) {
+      boost.js = *js;
+    }
+    if (const base::ListValue* zapped = dict.FindList("zapped")) {
+      for (const base::Value& selector : *zapped) {
+        if (selector.is_string()) {
+          boost.zapped.push_back(selector.GetString());
+        }
+      }
+    }
+    boost.enabled = dict.FindBool("enabled").value_or(true);
+    return boost;
+  }
+
+  // Everything but the host.
+  static base::DictValue ToDict(const Boost& boost) {
+    base::ListValue zapped;
+    for (const std::string& selector : boost.zapped) {
+      zapped.Append(selector);
+    }
+    return base::DictValue()
+        .Set("css", boost.css)
+        .Set("js", boost.js)
+        .Set("zapped", std::move(zapped))
+        .Set("enabled", boost.enabled);
   }
 
   void Changed() {
     base::ListValue list;
     for (const Boost& boost : boosts_) {
-      base::ListValue zapped;
-      for (const std::string& selector : boost.zapped) {
-        zapped.Append(selector);
-      }
-      list.Append(base::DictValue()
-                      .Set("host", boost.host)
-                      .Set("css", boost.css)
-                      .Set("js", boost.js)
-                      .Set("zapped", std::move(zapped))
-                      .Set("enabled", boost.enabled));
+      list.Append(ToDict(boost).Set("host", boost.host));
     }
     file_.Write(base::Value(std::move(list)));
     observers_.Notify();
@@ -200,6 +245,7 @@ class BoostStore {
 
   std::vector<Boost> boosts_;
   bool loaded_ = false;
+  std::vector<base::OnceClosure> when_loaded_;
   base::RepeatingClosureList observers_;
   // Last: its load callback uses the members above.
   JsonFile file_;
@@ -742,6 +788,26 @@ std::vector<std::string> ListBoostedSites(Profile* profile) {
 
 void RemoveBoost(Profile* profile, const std::string& host) {
   BoostStore::For(profile)->Remove(host);
+}
+
+std::map<std::string, base::Value> GetBoostsForSync(Profile* profile) {
+  return BoostStore::For(profile)->ForSync();
+}
+
+void ApplySyncedBoosts(
+    Profile* profile,
+    const std::map<std::string, std::optional<base::Value>>& changes) {
+  BoostStore::For(profile)->ApplySynced(changes);
+}
+
+base::CallbackListSubscription AddBoostsChangedCallback(
+    Profile* profile,
+    base::RepeatingClosure changed) {
+  return BoostStore::For(profile)->AddObserver(std::move(changed));
+}
+
+void WhenBoostsLoaded(Profile* profile, base::OnceClosure loaded) {
+  BoostStore::For(profile)->WhenLoaded(std::move(loaded));
 }
 
 }  // namespace mori

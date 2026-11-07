@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "base/callback_list.h"
 #include "base/functional/callback_forward.h"
 
 class BrowserView;
@@ -41,6 +42,10 @@ void SetArchiveAfterHours(Profile* profile, int hours);
 
 // Runs `closure` once these settings of `profile` are read.
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure);
+// Runs `changed` whenever one of them changes (for Mori Sync).
+base::CallbackListSubscription AddMoriSettingsCallback(
+    Profile* profile,
+    base::RepeatingClosure changed);
 
 // Whether the tabs Mori kept in spaces (tab groups) came out of them.
 bool SpacesUngrouped(Profile* profile);

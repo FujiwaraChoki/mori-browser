@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
@@ -102,11 +103,19 @@ class ThemeStore {
     return observers_.Add(std::move(closure));
   }
 
+  void WhenLoaded(base::OnceClosure closure) {
+    if (loaded_) {
+      std::move(closure).Run();
+    } else {
+      when_loaded_.push_back(std::move(closure));
+    }
+  }
+
  private:
   void OnLoaded(std::optional<base::Value> value) {
     if (value && value->is_dict()) {
       colors_ = ColorsIn(value->GetDict());
-      observers_.Notify();
+      Loaded();
       return;
     }
     // A profile from when each space had its own theme ("Mori Spaces.json",
@@ -128,6 +137,16 @@ class ThemeStore {
         }
       }
     }
+    Loaded();
+  }
+
+  void Loaded() {
+    loaded_ = true;
+    std::vector<base::OnceClosure> waiting;
+    waiting.swap(when_loaded_);
+    for (base::OnceClosure& closure : waiting) {
+      std::move(closure).Run();
+    }
     observers_.Notify();
   }
 
@@ -143,6 +162,8 @@ class ThemeStore {
 
   const base::FilePath profile_path_;
   ThemeColors colors_;
+  bool loaded_ = false;
+  std::vector<base::OnceClosure> when_loaded_;
   base::RepeatingClosureList observers_;
   std::unique_ptr<JsonFile> old_file_;
   // Last: its load callback uses the members above.
@@ -199,6 +220,24 @@ void RepaintTree(views::View* view) {
 
 ThemeColors GetTheme(BrowserWindowInterface* browser) {
   return ThemeStore::For(browser->GetProfile())->Get();
+}
+
+ThemeColors GetProfileTheme(Profile* profile) {
+  return ThemeStore::For(profile)->Get();
+}
+
+void SetProfileTheme(Profile* profile, ThemeColors colors) {
+  ThemeStore::For(profile)->Set(colors);
+}
+
+base::CallbackListSubscription AddProfileThemeObserver(
+    Profile* profile,
+    base::RepeatingClosure closure) {
+  return ThemeStore::For(profile)->AddObserver(std::move(closure));
+}
+
+void WhenThemeLoaded(Profile* profile, base::OnceClosure loaded) {
+  ThemeStore::For(profile)->WhenLoaded(std::move(loaded));
 }
 
 void SetTheme(BrowserWindowInterface* browser, ThemeColors colors) {

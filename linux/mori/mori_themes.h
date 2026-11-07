@@ -14,6 +14,7 @@
 
 class BrowserView;
 class BrowserWindowInterface;
+class Profile;
 
 namespace gfx {
 class Canvas;
@@ -42,6 +43,14 @@ inline constexpr std::array<std::pair<SkColor, SkColor>, 8> kThemeGradients = {{
 
 ThemeColors GetTheme(BrowserWindowInterface* browser);
 void SetTheme(BrowserWindowInterface* browser, ThemeColors colors);
+
+// The same, by profile (for Mori Sync).
+ThemeColors GetProfileTheme(Profile* profile);
+void SetProfileTheme(Profile* profile, ThemeColors colors);
+base::CallbackListSubscription AddProfileThemeObserver(
+    Profile* profile,
+    base::RepeatingClosure closure);
+void WhenThemeLoaded(Profile* profile, base::OnceClosure loaded);
 
 // Runs when the theme changes (or the saved theme is read).
 base::CallbackListSubscription AddThemeObserver(BrowserWindowInterface* browser,

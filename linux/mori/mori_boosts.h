@@ -6,8 +6,14 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_MORI_MORI_BOOSTS_H_
 #define CHROME_BROWSER_UI_VIEWS_MORI_MORI_BOOSTS_H_
 
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "base/callback_list.h"
+#include "base/functional/callback.h"
+#include "base/values.h"
 
 class BrowserWindowInterface;
 class Profile;
@@ -31,6 +37,17 @@ void ZapElement(BrowserWindowInterface* browser);
 // The sites with a boost, and removing one (for settings).
 std::vector<std::string> ListBoostedSites(Profile* profile);
 void RemoveBoost(Profile* profile, const std::string& host);
+
+// For Mori Sync: each boost by host, as {css, js, zapped, enabled}.
+std::map<std::string, base::Value> GetBoostsForSync(Profile* profile);
+// A value replaces the host's boost; nothing removes it.
+void ApplySyncedBoosts(
+    Profile* profile,
+    const std::map<std::string, std::optional<base::Value>>& changes);
+base::CallbackListSubscription AddBoostsChangedCallback(
+    Profile* profile,
+    base::RepeatingClosure changed);
+void WhenBoostsLoaded(Profile* profile, base::OnceClosure loaded);
 
 }  // namespace mori
 

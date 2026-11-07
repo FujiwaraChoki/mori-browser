@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/auto_reset.h"
+#include "base/callback_list.h"
 #include "base/functional/bind.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
@@ -112,6 +113,10 @@ class Settings {
     Save();
   }
 
+  base::CallbackListSubscription AddObserver(base::RepeatingClosure closure) {
+    return observers_.Add(std::move(closure));
+  }
+
   void WhenLoaded(base::OnceClosure closure) {
     if (loaded_) {
       std::move(closure).Run();
@@ -149,6 +154,7 @@ class Settings {
                  links_in_little_ ? "little_window" : "current_space")
             .Set("archive_after_hours", archive_after_hours_)
             .Set("spaces_ungrouped", spaces_ungrouped_)));
+    observers_.Notify();
   }
 
   // Mori's defaults.
@@ -158,6 +164,7 @@ class Settings {
   bool spaces_ungrouped_ = false;
   bool loaded_ = false;
   std::vector<base::OnceClosure> when_loaded_;
+  base::RepeatingClosureList observers_;
   // Last: its load callback uses the members above.
   JsonFile file_;
 };
@@ -482,6 +489,12 @@ void SetArchiveAfterHours(Profile* profile, int hours) {
 
 void WhenMoriSettingsLoaded(Profile* profile, base::OnceClosure closure) {
   Settings::For(profile)->WhenLoaded(std::move(closure));
+}
+
+base::CallbackListSubscription AddMoriSettingsCallback(
+    Profile* profile,
+    base::RepeatingClosure changed) {
+  return Settings::For(profile)->AddObserver(std::move(changed));
 }
 
 bool SpacesUngrouped(Profile* profile) {

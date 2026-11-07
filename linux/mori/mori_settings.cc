@@ -36,6 +36,7 @@
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/profiles/profile_picker.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -49,6 +50,7 @@
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_picture_in_picture.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
+#include "chrome/browser/ui/views/mori/mori_sync.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
@@ -65,6 +67,8 @@
 #include "content/public/browser/web_contents.h"
 #include "third_party/skia/include/core/SkPoint.h"
 #include "ui/base/class_property.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/base/l10n/time_format.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_provider.h"
@@ -82,6 +86,8 @@
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/scroll_view.h"
+#include "ui/views/controls/textfield/textfield.h"
+#include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/event_monitor.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/layout/box_layout_view.h"
@@ -106,6 +112,7 @@ enum class Category {
   kAppearance,
   kTabs,
   kProfiles,
+  kSync,
   kSites,
   kPrivacy,
   kPasswords,
@@ -125,6 +132,7 @@ constexpr CategoryInfo kCategories[] = {
     {Category::kAppearance, u"Appearance", "palette"},
     {Category::kTabs, u"Tabs", "app-window"},
     {Category::kProfiles, u"Profiles", "users"},
+    {Category::kSync, u"Sync", "rotate-cw"},
     {Category::kSites, u"Sites", "globe"},
     {Category::kPrivacy, u"Privacy", "shield"},
     {Category::kPasswords, u"Passwords", "key-round"},
@@ -380,11 +388,19 @@ class SettingsSheet : public views::View {
     } else if (engines) {
       EnsureGoogleEngine(engines);
     }
+    sync_status_ = AddSyncStatusCallback(
+        profile(), base::BindRepeating(&SettingsSheet::OnSyncStatus,
+                                       weak_factory_.GetWeakPtr()));
+    sync_key_shown_ = false;
     Rebuild();
     scroll_->ScrollToOffset(gfx::PointF());
   }
 
-  void Close() { default_browser_timer_.Stop(); }
+  void Close() {
+    default_browser_timer_.Stop();
+    sync_status_ = {};
+    sync_key_shown_ = false;
+  }
 
   // Opens on the Appearance category (the theme).
   void ShowAppearance() { Pick(Category::kAppearance); }
@@ -437,6 +453,8 @@ class SettingsSheet : public views::View {
   void Rebuild() {
     BuildRail();
     center_->RemoveAllChildViews();
+    // After the fields that use them are gone.
+    field_controllers_.clear();
     auto* column = center_->AddChildView(std::make_unique<views::BoxLayoutView>());
     column->SetOrientation(views::BoxLayout::Orientation::kVertical);
     column->SetBetweenChildSpacing(22);
@@ -459,6 +477,9 @@ class SettingsSheet : public views::View {
         break;
       case Category::kProfiles:
         BuildProfiles(column);
+        break;
+      case Category::kSync:
+        BuildSync(column);
         break;
       case Category::kSites:
         BuildSites(column);
@@ -1185,6 +1206,215 @@ class SettingsSheet : public views::View {
     }
   }
 
+  // ---- Sync.
+
+  // Passes a text field's edits on (the sheet is rebuilt often; what was
+  // typed lives in the sheet).
+  class FieldController : public views::TextfieldController {
+   public:
+    explicit FieldController(
+        base::RepeatingCallback<void(const std::u16string&)> changed)
+        : changed_(std::move(changed)) {}
+    void ContentsChanged(views::Textfield* sender,
+                         const std::u16string& new_contents) override {
+      changed_.Run(new_contents);
+    }
+
+   private:
+    base::RepeatingCallback<void(const std::u16string&)> changed_;
+  };
+
+  std::unique_ptr<views::Textfield> TextField(
+      std::u16string* text,
+      const std::u16string& placeholder,
+      const std::u16string& name) {
+    auto field = std::make_unique<views::Textfield>();
+    field->SetText(*text);
+    field->SetPlaceholderText(placeholder);
+    field->SetFontList(UiFont());
+    field->SetTextColorId(kColorOmniboxText);
+    field->SetPlaceholderTextColorId(kColorOmniboxResultsTextDimmed);
+    field->SetBorder(views::CreatePaddedBorder(
+        views::CreateRoundedRectBorder(1, kRadiusControl,
+                                       Foreground(this, 0x2A)),
+        gfx::Insets::VH(3, 7)));
+    field->SetBackground(views::CreateRoundedRectBackground(
+        IsDark(this) ? SkColorSetA(SK_ColorWHITE, 0x0D) : SK_ColorWHITE,
+        kRadiusControl));
+    field->SetPreferredSize(gfx::Size(300, 28));
+    field->GetViewAccessibility().SetName(name);
+    field_controllers_.push_back(std::make_unique<FieldController>(
+        base::BindRepeating(
+            [](std::u16string* text, const std::u16string& contents) {
+              *text = contents;
+            },
+            base::Unretained(text))));
+    field->SetController(field_controllers_.back().get());
+    return field;
+  }
+
+  void OnSyncStatus() {
+    if (category_ == Category::kSync && !sync_busy_) {
+      PostRebuild();
+    }
+  }
+
+  void OnSyncSetUp(std::optional<std::u16string> error) {
+    sync_busy_ = false;
+    sync_error_ = error.value_or(std::u16string());
+    if (!error) {
+      sync_secret_.clear();
+      // The key of a new server is what the next device needs.
+      sync_key_shown_ = !sync_joining_;
+    }
+    PostRebuild();
+  }
+
+  void StartSyncSetup() {
+    if (sync_busy_) {
+      return;
+    }
+    sync_busy_ = true;
+    sync_error_.clear();
+    auto done = base::BindOnce(&SettingsSheet::OnSyncSetUp,
+                               weak_factory_.GetWeakPtr());
+    const std::string server = base::UTF16ToUTF8(sync_server_);
+    const std::string secret = base::UTF16ToUTF8(sync_secret_);
+    PostRebuild();
+    if (sync_joining_) {
+      JoinSync(profile(), server, secret, std::move(done));
+    } else {
+      SetUpSync(profile(), server, secret, std::move(done));
+    }
+  }
+
+  static std::u16string SyncStateText(const SyncStatus& status) {
+    switch (status.state) {
+      case SyncStatus::State::kOff:
+        return u"Off";
+      case SyncStatus::State::kStarting:
+        return u"Starting…";
+      case SyncStatus::State::kSyncing:
+        return u"Syncing…";
+      case SyncStatus::State::kError:
+        return status.error;
+      case SyncStatus::State::kSynced: {
+        // Refreshed at least every minute, as the server answers.
+        const base::TimeDelta age = base::Time::Now() - status.last_synced;
+        return status.last_synced.is_null() || age < base::Minutes(1)
+                   ? u"Up to date"
+                   : u"Up to date, synced " +
+                         ui::TimeFormat::Simple(ui::TimeFormat::FORMAT_ELAPSED,
+                                                ui::TimeFormat::LENGTH_SHORT,
+                                                age);
+      }
+    }
+    return std::u16string();
+  }
+
+  void BuildSync(views::View* column) {
+    const SyncStatus status = GetSyncStatus(profile());
+    if (status.state == SyncStatus::State::kOff) {
+      Card* sync = Section(column, u"");
+      Hint(sync, u"Keep bookmarks, boosts, the theme and these settings the "
+                 u"same on your devices, through your own mori-sync server on "
+                 u"Tailscale. They are encrypted here first: the server can't "
+                 u"read them.");
+      Field(sync, u"Server",
+            TextField(&sync_server_, u"myserver:8787", u"Sync server"));
+      Field(sync, u"This server is",
+            Choice({{u"New", base::BindRepeating(
+                                 [](bool* joining) { *joining = false; },
+                                 base::Unretained(&sync_joining_))},
+                    {u"Already set up",
+                     base::BindRepeating([](bool* joining) { *joining = true; },
+                                         base::Unretained(&sync_joining_))}},
+                   sync_joining_ ? 1 : 0));
+      if (sync_joining_) {
+        Field(sync, u"Sync key",
+              TextField(&sync_secret_, u"From Settings > Sync on that device",
+                        u"Sync key"));
+      } else {
+        Field(sync, u"Setup code",
+              TextField(&sync_secret_, u"XXXX-XXXX-XXXX-XXXX", u"Setup code"));
+        Hint(sync, u"mori-sync prints its setup code when it starts, and keeps "
+                   u"it in the file setup-code in its data folder.");
+      }
+      // StartSyncSetup ignores presses while it's connecting.
+      sync->AddChildView(Buttons([&] {
+        std::vector<std::unique_ptr<views::View>> buttons;
+        buttons.push_back(TextButton(
+            sync_busy_ ? u"Connecting…"
+                       : (sync_joining_ ? u"Join" : u"Set Up Sync"),
+            true,
+            base::BindRepeating(&SettingsSheet::StartSyncSetup,
+                                weak_factory_.GetWeakPtr())));
+        return buttons;
+      }()));
+      if (!sync_error_.empty()) {
+        Hint(sync, sync_error_);
+      }
+      return;
+    }
+
+    Card* sync = Section(column, u"");
+    Field(sync, u"Server",
+          std::make_unique<ThemedLabel>(base::UTF8ToUTF16(status.server),
+                                        false));
+    auto state = std::make_unique<ThemedLabel>(
+        SyncStateText(status), status.state == SyncStatus::State::kSynced);
+    state->SetMultiLine(true);
+    Field(sync, u"Status", std::move(state));
+    Hint(sync, u"Bookmarks, boosts, the theme, links from other apps and "
+               u"tab archiving sync. Changes arrive within seconds while "
+               u"both devices are on Tailscale.");
+    sync->AddChildView(Buttons([&] {
+      std::vector<std::unique_ptr<views::View>> buttons;
+      buttons.push_back(TextButton(
+          u"Sync Now", false,
+          Then(base::BindRepeating(&SyncNow, profile()))));
+      buttons.push_back(TextButton(
+          u"Turn Off Sync", false,
+          Then(base::BindRepeating(
+              [](Profile* p, bool* shown) {
+                *shown = false;
+                TurnOffSync(p);
+              },
+              profile(), base::Unretained(&sync_key_shown_)))));
+      return buttons;
+    }()));
+    Hint(sync, u"Turning sync off keeps your data, here and on the server.");
+
+    Card* device = Section(column, u"Add a device");
+    Hint(device, u"On the other device, open Settings > Sync, choose "
+                 u"“Already set up”, and enter this server and the sync key.");
+    if (sync_key_shown_) {
+      auto* key = device->AddChildView(std::make_unique<ThemedLabel>(
+          base::UTF8ToUTF16(GetSyncKey(profile())), false,
+          gfx::Font::Weight::MEDIUM));
+      key->SetSelectable(true);
+      key->SetMultiLine(true);
+    }
+    device->AddChildView(Buttons([&] {
+      std::vector<std::unique_ptr<views::View>> buttons;
+      buttons.push_back(TextButton(
+          sync_key_shown_ ? u"Hide Sync Key" : u"Show Sync Key", false,
+          Then(base::BindRepeating([](bool* shown) { *shown = !*shown; },
+                                   base::Unretained(&sync_key_shown_)))));
+      buttons.push_back(TextButton(
+          u"Copy Sync Key", false,
+          base::BindRepeating(
+              [](Profile* p) {
+                ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
+                    .WriteText(base::UTF8ToUTF16(GetSyncKey(p)));
+              },
+              profile())));
+      return buttons;
+    }()));
+    Hint(device, u"The key unlocks everything you sync. Keep it like a "
+                 u"password; with it, a device on your tailnet can join.");
+  }
+
   void BuildImport(views::View* column) {
     Card* import = Section(column, u"Import from another browser");
     auto import_from = [](base::WeakPtr<SettingsSheet> sheet,
@@ -1265,6 +1495,15 @@ class SettingsSheet : public views::View {
   std::optional<base::FilePath> codex_;
   bool codex_pending_ = false;
   base::CallbackListSubscription engines_loaded_;
+  // Sync's page: what was typed, and the setup in progress.
+  std::u16string sync_server_;
+  std::u16string sync_secret_;
+  bool sync_joining_ = false;
+  bool sync_busy_ = false;
+  bool sync_key_shown_ = false;
+  std::u16string sync_error_;
+  std::vector<std::unique_ptr<FieldController>> field_controllers_;
+  base::CallbackListSubscription sync_status_;
   base::WeakPtrFactory<SettingsSheet> weak_factory_{this};
 };
 
