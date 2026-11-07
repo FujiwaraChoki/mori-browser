@@ -1,0 +1,55 @@
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
+@@ -1491,7 +1491,10 @@
+       mori::OpensCommandBarFromAddressField(location_bar_view_->browser())) {
+     mori::ShowCommandBar(location_bar_view_->browser(),
+                          mori::CommandBarMode::kCurrentTab);
+-    return false;
++    // Handled: otherwise the press bubbles to LocationBarView, which sends
++    // it here again and opens the bar twice.
++    mori_command_bar_press_ = true;
++    return true;
+   }
+ 
+   PermitExternalProtocolHandler();
+@@ -1638,6 +1641,9 @@
+ }
+ 
+ bool OmniboxViewViews::OnMouseDragged(const ui::MouseEvent& event) {
++  if (mori_command_bar_press_) {
++    return true;
++  }
+   if (filter_drag_events_for_unelision_ &&
+       !ExceededDragThreshold(event.root_location() -
+                              GetLastClickRootLocation())) {
+@@ -1661,6 +1667,10 @@
+ }
+ 
+ void OmniboxViewViews::OnMouseReleased(const ui::MouseEvent& event) {
++  if (mori_command_bar_press_) {
++    mori_command_bar_press_ = false;
++    return;
++  }
+   PermitExternalProtocolHandler();
+ 
+   views::Textfield::OnMouseReleased(event);
+@@ -1750,6 +1760,7 @@
+ }
+ 
+ void OmniboxViewViews::OnMouseCaptureLost() {
++  mori_command_bar_press_ = false;
+   // In Full WebUI mode, `is_mouse_pressed_` directly controls whether selection
+   // highlights are rendered in steady-state (via `OnPaint`) and whether the
+   // popup presenter is held open. If mouse capture is interrupted mid-drag
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.h
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.h
+@@ -469,6 +469,9 @@
+   // release, potentially presenting the popup, which we don't want to do if the
+   // user made a selection via a click-drag gesture.
+   bool select_all_on_mouse_release_ = false;
++  // Mori: set while a press that opened the command bar is held, so its drag
++  // and release don't reach the textfield.
++  bool mori_command_bar_press_ = false;
+ 
+   // In Full WebUI mode, whether the current click gesture requested zero-prefix
+   // suggestions on mouse release. This is set by the single click that opens
