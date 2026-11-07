@@ -1,0 +1,34 @@
+# systemd unit for mori-sync. Copy to /etc/systemd/system/, set the address
+# below to this machine's Tailscale IPv4 address (tailscale ip -4), then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mori-sync
+#   sudo cat /var/lib/mori-sync/setup-code
+[Unit]
+Description=Mori Sync server (Tailscale only)
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+
+[Service]
+Environment=MORI_SYNC_LISTEN=100.64.0.1:8787
+ExecStart=/usr/local/bin/mori-sync serve -data /var/lib/mori-sync -listen ${MORI_SYNC_LISTEN}
+# Tailscale may not have its address yet at boot; try again until it does.
+Restart=always
+RestartSec=5
+DynamicUser=yes
+StateDirectory=mori-sync
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

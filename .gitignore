@@ -32,3 +32,6 @@ linux/harness/vptr/target/
 xcuserdata/
 *.xcuserstate
 DerivedData/
+
+# A locally built sync server
+sync/server/mori-sync
