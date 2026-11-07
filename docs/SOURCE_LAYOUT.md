@@ -9,6 +9,7 @@
 | `windows/` | Checkout preparation, build/version pins, Windows patches, branding, installers, and tests. |
 | `linux/*.sh`, `linux/harness/` | Linux Views build and isolated compositor harness. |
 | `mac/*.sh`, `mac/assets/` | macOS Views build/package helpers and shared original branding artwork. |
+| `sync/server/` | `mori-sync`, the single-user, Tailscale-only sync server ([Mori Sync](SYNC.md)). |
 | `docs/`, `BUILDING.md` | Architecture, platform status, source map, and build workflows. |
 
 The main desktop feature files are:
@@ -29,8 +30,9 @@ The main desktop feature files are:
 - `mori_peek.*`, `mori_little.*`, `mori_boosts.*`: Peek, external-link windows,
   and per-site customizations.
 - `mori_codex.*`, `mori_assistant*`: assistant connection, presentation, and tools.
+- `mori_sync*`: Mori Sync's keys and encryption, sync loop, and synced data.
 - `mori_window_events_mac.mm`: native macOS event integration for Views.
-- `tests/`: native Chromium import/passkey tests; `linux/tests/` has additional
+- `tests/`: native Chromium import/passkey/sync tests; `linux/tests/` has additional
   focused tests. Windows headless suites and tooling tests are in `windows/tests/`.
 
 ### Dependency and output boundaries

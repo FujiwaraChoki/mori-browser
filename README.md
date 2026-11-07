@@ -50,6 +50,8 @@ source tree contains the Chromium Views desktop browser and the iOS app.
 - Configurable video Picture in Picture, including a hover control and optional
   automatic entry when switching tabs. H.264/AAC is enabled in the Windows build.
 - Assistant integration through a local `codex app-server` process.
+- Optional sync of bookmarks, boosts, the theme and Mori settings through your
+  own server on Tailscale, end-to-end encrypted ([Mori Sync](docs/SYNC.md)).
 
 Desktop and iOS feature sets differ; the list above describes the desktop
 implementation.
@@ -94,6 +96,7 @@ copy if the build output needs to remain available to other builds.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Source layout](docs/SOURCE_LAYOUT.md)
 - [CI and local build runners](docs/CI.md)
+- [Mori Sync: server setup and protocol](docs/SYNC.md)
 - [Shared desktop behavior and Linux tooling](linux/README.md)
 - [Historical Chromium migration record](docs/archive/DECISIONS-linux-chromium.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)

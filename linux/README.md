@@ -136,3 +136,18 @@ Playwright CLI. It covers native Enter, exact/default account selection,
 ambiguity, hidden/disabled controls, locked prompts, and unsupported labels.
 Use `--cli 'node /path/to/playwright-cli.js'` and `--config /path/to/config.json`
 if Playwright CLI isn't on PATH or to choose a specific browser executable.
+
+## Mori Sync
+
+Settings → Sync keeps bookmarks, boosts, the theme and Mori settings the same
+on your devices through your own `mori-sync` server on Tailscale. See
+[docs/SYNC.md](../docs/SYNC.md) for the server, setup and protocol.
+
+```sh
+(cd sync/server && go test ./...)          # the server
+linux/tests/e2e/run.py -k sync             # two browsers and a local server
+cd ungoogled-chromium-linux/build/src      # keys, encryption, versions, order
+out/Default/gn gen out/Default --root-target=//chrome/browser/ui/views/mori/tests
+ninja -C out/Default mori_sync_tests
+out/Default/mori_sync_tests
+```
