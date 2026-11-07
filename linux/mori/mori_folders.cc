@@ -42,6 +42,7 @@
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "chrome/browser/ui/views/mori/mori_menu.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
 #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
 #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
@@ -77,6 +78,8 @@
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/view.h"
+#include "ui/views/controls/highlight_path_generator.h"
+#include "ui/views/controls/focus_ring.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
@@ -106,6 +109,15 @@ base::RepeatingClosureList& FolderObservers() {
   static base::NoDestructor<base::RepeatingClosureList> observers;
   return *observers;
 }
+
+}  // namespace
+
+base::CallbackListSubscription AddFoldersChangedCallback(
+    base::RepeatingClosure callback) {
+  return FolderObservers().Add(std::move(callback));
+}
+
+namespace {
 
 // A folder made from the menu, whose header starts renaming once it shows.
 std::string& FolderToRename() {
@@ -472,11 +484,11 @@ void PaintFolderIcon(gfx::Canvas* canvas,
 // ---------------------------------------------------------------------------
 // The folder header row.
 
-// Zen's label sits 32px in (the icon's 28px and a gap); the icon is centred
-// where the tabs' favicons are.
-constexpr int kLabelX = 32;
-constexpr int kIconCenterX = 17;
-constexpr float kRowRadius = 8.0f;
+// The icon is centred where the tabs' favicons are (6px in, 16px wide) and
+// the label starts where their titles do.
+constexpr int kLabelX = 30;
+constexpr int kIconCenterX = 14;
+constexpr float kRowRadius = kRadiusRow;
 
 class FolderHeader;
 
@@ -575,6 +587,11 @@ class FolderHeader : public views::View, public gfx::AnimationDelegate {
     open_animation_.SetSlideDuration(kOpenDuration);
     open_animation_.SetTweenType(gfx::Tween::LINEAR);
     GetViewAccessibility().SetRole(ax::mojom::Role::kButton);
+    // Reachable with Tab like the tab rows, so Return and Space toggle it.
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    views::FocusRing::Install(this);
+    views::InstallRoundRectHighlightPathGenerator(
+        this, gfx::Insets(), static_cast<int>(kRowRadius));
   }
 
   const std::string& id() const { return id_; }

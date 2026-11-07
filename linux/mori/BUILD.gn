@@ -67,6 +67,7 @@ source_set("mori") {
     "mori_settings.h",
     "mori_sidebar.cc",
     "mori_sidebar.h",
+    "mori_style.h",
     "mori_tab_list.cc",
     "mori_tab_list.h",
     "mori_tab_names.cc",

@@ -46,6 +46,19 @@ constexpr int kCardGap = 8;
 constexpr int kMaxColumns = 6;
 constexpr int kPanelPadding = 12;
 constexpr auto kShadowInsets = gfx::Insets::TLBR(24, 40, 56, 40);
+constexpr int kCardHeight = kThumbHeight + 40;
+
+// How many cards fit in `area` (the window), and in how many columns, so
+// the panel never runs off the window's edges.
+size_t FitCards(const gfx::Size& area, int* columns) {
+  const gfx::Insets chrome = kShadowInsets + gfx::Insets(kPanelPadding);
+  *columns = std::clamp((area.width() - chrome.width() + kCardGap) /
+                            (kCardWidth + kCardGap),
+                        1, kMaxColumns);
+  const int rows = std::max(1, (area.height() - chrome.height() + kCardGap) /
+                                   (kCardHeight + kCardGap));
+  return static_cast<size_t>(*columns * rows);
+}
 
 // One recent tab: its page (thumbnail or favicon) above favicon and title.
 class Card : public views::View {
@@ -163,8 +176,10 @@ class SwitcherPanel : public views::View {
     }
   }
 
+  void SetMaxColumns(int columns) { max_columns_ = columns; }
+
   int Columns() const {
-    return std::max<int>(1, std::min<int>(kMaxColumns, cards_.size()));
+    return std::max<int>(1, std::min<int>(max_columns_, cards_.size()));
   }
 
   gfx::Size CalculatePreferredSize(
@@ -173,7 +188,7 @@ class SwitcherPanel : public views::View {
     const int rows = (cards_.size() + columns - 1) / columns;
     return gfx::Size(
         columns * kCardWidth + (columns - 1) * kCardGap + GetInsets().width(),
-        rows * (kThumbHeight + 40) + (rows - 1) * kCardGap +
+        rows * kCardHeight + (rows - 1) * kCardGap +
             GetInsets().height());
   }
 
@@ -184,8 +199,8 @@ class SwitcherPanel : public views::View {
       const int row = i / columns;
       cards_[i]->SetBounds(
           GetInsets().left() + column * (kCardWidth + kCardGap),
-          GetInsets().top() + row * (kThumbHeight + 40 + kCardGap), kCardWidth,
-          kThumbHeight + 40);
+          GetInsets().top() + row * (kCardHeight + kCardGap), kCardWidth,
+          kCardHeight);
     }
   }
 
@@ -197,6 +212,7 @@ class SwitcherPanel : public views::View {
 
  private:
   std::vector<raw_ptr<Card>> cards_;
+  int max_columns_ = kMaxColumns;
 };
 
 BEGIN_METADATA(SwitcherPanel)
@@ -266,6 +282,12 @@ class TabSwitcher : public ui::EventObserver {
       return a->GetContents()->GetLastActiveTimeTicks() >
              b->GetContents()->GetLastActiveTimeTicks();
     });
+    // Only the most recent tabs that fit in the window.
+    const size_t fit =
+        FitCards(browser_view_->GetLocalBounds().size(), &columns_);
+    if (tabs.size() > fit) {
+      tabs.resize(std::max<size_t>(fit, 2));
+    }
     if (tabs.size() < 2) {
       return;
     }
@@ -292,13 +314,27 @@ class TabSwitcher : public ui::EventObserver {
       overlay_ = std::make_unique<Overlay>(
           browser_view_, std::make_unique<SwitcherPanel>(), "MoriTabSwitcher");
     }
-    // The tabs may have changed in the 110ms; drop closed ones.
+    // The tabs may have changed in the 110ms; drop closed ones, keeping the
+    // highlight on the same tab.
     std::vector<tabs::TabInterface*> alive;
-    for (tabs::TabHandle handle : order_) {
-      if (tabs::TabInterface* tab = handle.Get()) {
+    std::vector<tabs::TabHandle> alive_order;
+    size_t alive_index = 0;
+    for (size_t i = 0; i < order_.size(); ++i) {
+      if (tabs::TabInterface* tab = order_[i].Get()) {
+        if (i <= index_) {
+          alive_index = alive.size();
+        }
         alive.push_back(tab);
+        alive_order.push_back(order_[i]);
       }
     }
+    if (alive.size() < 2) {
+      Finish(/*commit=*/false);
+      return;
+    }
+    order_ = std::move(alive_order);
+    index_ = alive_index;
+    Panel()->SetMaxColumns(columns_);
     Panel()->SetTabs(alive);
     Panel()->SetHighlighted(index_);
     const gfx::Size size = Panel()->GetPreferredSize();
@@ -337,6 +373,7 @@ class TabSwitcher : public ui::EventObserver {
   bool active_ = false;
   std::vector<tabs::TabHandle> order_;
   size_t index_ = 0;
+  int columns_ = kMaxColumns;
   std::unique_ptr<views::EventMonitor> monitor_;
   base::OneShotTimer reveal_;
   std::unique_ptr<Overlay> overlay_;

@@ -39,6 +39,7 @@
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
 #include "chrome/browser/ui/views/mori/mori_settings.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/browser/ui/views/theme_copying_widget.h"
 #include "components/keyed_service/core/service_access_type.h"
 #include "components/omnibox/browser/autocomplete_classifier.h"
@@ -113,7 +114,8 @@ constexpr size_t kMaxCommands = 3;
 // first, then pages from history.
 constexpr size_t kIdleRows = 8;
 constexpr size_t kIdleTabs = 5;
-constexpr int kPanelRadius = 10;
+// Zen's floating URL bar.
+constexpr float kPanelRadius = kRadiusLauncher;
 constexpr int kInputRowHeight = 62;
 constexpr int kRowHeight = 45;
 constexpr int kRowGap = 4;
@@ -152,7 +154,7 @@ BarColors ColorsFor(const views::View* view) {
     c.border = SkColorSetRGB(0xE2, 0xE2, 0xE2);
     c.text = SkColorSetRGB(0x1D, 0x1F, 0x22);
     c.muted = SkColorSetRGB(0x5A, 0x5C, 0x5E);
-    c.highlight = SkColorSetRGB(0x19, 0x67, 0xD2);
+    c.highlight = kPrimaryLight;
     c.highlight_text = SK_ColorWHITE;
   }
   c.hairline = color_utils::AlphaBlend(c.text, c.panel, dark ? 0.08f : 0.07f);
@@ -293,8 +295,7 @@ class ResultRow : public views::Button {
     tab_arrow_->SetBackground(views::CreateRoundedRectBackground(chip, 4));
     if (icon_model_.IsVectorIcon()) {
       // Ask Assistant's sparkles are in Mori's blue, as in Mori.
-      const SkColor accent = c.dark ? SkColorSetRGB(0x48, 0x95, 0xCA)
-                                    : SkColorSetRGB(0x29, 0x8E, 0xCD);
+      const SkColor accent = c.dark ? kPrimaryDark : kPrimaryLight;
       icon_->SetImage(ui::ImageModel::FromVectorIcon(
           *icon_model_.GetVectorIcon().vector_icon(),
           accent_icon_ && !highlighted_ ? accent : title, kIconSize));
@@ -397,8 +398,9 @@ class CommandBar : public views::View,
     hint_layout->set_cross_axis_alignment(
         views::BoxLayout::CrossAxisAlignment::kCenter);
     tab_key_ = ask_hint_->AddChildView(std::make_unique<views::Label>(u"Tab"));
-    tab_key_->SetFontList(UiFont(gfx::Font::Weight::NORMAL));
-    tab_key_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(1, 4)));
+    tab_key_->SetFontList(UiCaptionFont(gfx::Font::Weight::MEDIUM));
+    tab_key_->SetBorder(views::CreateEmptyBorder(
+        gfx::Insets::VH(kKeyCapPaddingV, kKeyCapPaddingH)));
     ask_label_ =
         ask_hint_->AddChildView(std::make_unique<views::Label>(u"Ask Assistant"));
     ask_label_->SetFontList(UiFont(gfx::Font::Weight::NORMAL));
@@ -430,7 +432,8 @@ class CommandBar : public views::View,
     hairline_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 10)));
     hairline_->SetBackground(views::CreateSolidBackground(c.hairline));
     tab_key_->SetEnabledColor(c.muted);
-    tab_key_->SetBackground(views::CreateRoundedRectBackground(c.chip, 4));
+    tab_key_->SetBackground(
+        views::CreateRoundedRectBackground(c.chip, kRadiusChip));
     ask_label_->SetEnabledColor(c.muted);
   }
 

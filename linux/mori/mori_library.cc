@@ -32,6 +32,7 @@
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "chrome/browser/ui/views/mori/mori_toast.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/bookmarks/browser/bookmark_node.h"
 #include "components/bookmarks/browser/bookmark_utils.h"
@@ -80,30 +81,13 @@ constexpr auto kShadowInsets = gfx::Insets::TLBR(24, 40, 56, 40);
 constexpr int kPadding = 8;
 constexpr int kRowHeight = 30;
 constexpr int kMaxRows = 200;
-// Mori's primary (the selected segment) and destructive colours.
-constexpr SkColor kPrimary = SkColorSetRGB(0x29, 0x8E, 0xCD);
+// Mori's destructive colour.
 constexpr SkColor kDestructive = SkColorSetRGB(0xE5, 0x48, 0x4D);
 // A click on the library button while the library is open closes it, and
 // the same click must not open it again.
 constexpr base::TimeDelta kReopenGuard = base::Milliseconds(300);
 
 enum class Section { kHistory, kBookmarks, kArchive };
-
-bool IsDark(const views::View* view) {
-  return view->GetColorProvider() &&
-         color_utils::IsDark(
-             view->GetColorProvider()->GetColor(ui::kColorFrameActive));
-}
-
-SkColor Foreground(const views::View* view) {
-  return IsDark(view) ? SkColorSetRGB(0xEE, 0xEE, 0xEF)
-                      : SkColorSetRGB(0x1D, 0x1F, 0x22);
-}
-
-SkColor Muted(const views::View* view) {
-  return IsDark(view) ? SkColorSetRGB(0xA0, 0xA1, 0xA2)
-                      : SkColorSetRGB(0x5A, 0x5C, 0x5E);
-}
 
 SkColor Ghost(const views::View* view, SkAlpha alpha) {
   return SkColorSetA(IsDark(view) ? SK_ColorWHITE : SK_ColorBLACK, alpha);
@@ -161,7 +145,7 @@ class Segment : public views::Button {
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     if (selected_) {
-      flags.setColor(kPrimary);
+      flags.setColor(Primary(this));
       canvas->DrawRoundRect(bounds, 4.4f, flags);
     } else if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
       flags.setColor(Ghost(this, 0x14));
@@ -295,7 +279,8 @@ class Row : public views::Button {
       cc::PaintFlags flags;
       flags.setAntiAlias(true);
       flags.setColor(Ghost(this, 0x12));
-      canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), 6.4f, flags);
+      canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kRadiusControl,
+                            flags);
     }
   }
 

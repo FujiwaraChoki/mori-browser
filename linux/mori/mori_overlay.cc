@@ -1,4 +1,5 @@
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 
 #include <utility>
 
@@ -146,7 +147,7 @@ void PaintPopover(const views::View* view,
   const SkColor edge =
       dark ? SkColorSetRGB(0x4B, 0x4B, 0x4B) : SkColorSetRGB(0xE2, 0xE2, 0xE2);
   const gfx::RectF bounds(popover);
-  constexpr float kRadius = 12;
+  constexpr float kRadius = kRadiusPopover;
   cc::PaintFlags shadow;
   shadow.setAntiAlias(true);
   shadow.setColor(panel);

@@ -3,6 +3,7 @@
 // in light mode.
 
 #include "chrome/browser/ui/views/mori/mori_color_mixer.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -34,7 +35,6 @@ struct Palette {
   SkColor menu_separator;
   SkColor menu_icon;
   SkColor menu_secondary;
-  SkColor toolbar_icon_disabled;
 };
 
 constexpr Palette kDark = {
@@ -55,7 +55,6 @@ constexpr Palette kDark = {
     .menu_separator = SkColorSetRGB(0x31, 0x31, 0x31),
     .menu_icon = SkColorSetRGB(0x9B, 0x9B, 0x9B),
     .menu_secondary = SkColorSetRGB(0x8E, 0x8F, 0x90),
-    .toolbar_icon_disabled = SkColorSetRGB(0xCC, 0xCD, 0xCF),
 };
 
 constexpr Palette kLight = {
@@ -77,7 +76,6 @@ constexpr Palette kLight = {
     .menu_separator = SkColorSetRGB(0xE0, 0xE0, 0xE0),
     .menu_icon = SkColorSetRGB(0x76, 0x77, 0x79),
     .menu_secondary = SkColorSetRGB(0x6B, 0x6D, 0x6F),
-    .toolbar_icon_disabled = SkColorSetRGB(0x48, 0x4A, 0x4D),
 };
 
 }  // namespace
@@ -119,14 +117,15 @@ void AddMoriColorMixer(ui::ColorProvider* provider,
   mixer[ui::kColorMenuIcon] = {p.menu_icon};
 
   // Chrome sits on the tinted wash, not just p.window. Use the text
-  // foreground for enabled icons and a distinct, contrast-tested disabled
-  // colour that remains visible across Mori's light and dark gradients.
+  // foreground for enabled icons. Disabled ones are the foreground at 40%
+  // (Zen and Firefox's disabled opacity): visible on any wash, yet clearly
+  // apart from enabled ones. Unfocused windows dim theirs less.
   mixer[kColorToolbarButtonIcon] = {p.foreground};
   mixer[kColorToolbarButtonIconDefault] = {p.foreground};
   mixer[kColorToolbarButtonIconHovered] = {p.foreground};
   mixer[kColorToolbarButtonIconPressed] = {p.foreground};
-  mixer[kColorToolbarButtonIconInactive] = {p.toolbar_icon_disabled};
-  mixer[kColorToolbarButtonIconDisabled] = {p.toolbar_icon_disabled};
+  mixer[kColorToolbarButtonIconInactive] = {p.foreground_dim};
+  mixer[kColorToolbarButtonIconDisabled] = {SkColorSetA(p.foreground, 0x66)};
 
   // Tabs. Like Arc, only the active and hovered tabs get a fill.
   mixer[kColorTabBackgroundInactiveFrameActive] = {p.tile};
@@ -151,7 +150,7 @@ void AddMoriColorMixer(ui::ColorProvider* provider,
   // Chromium's bubbles and dialogs (permission prompts, "Restore pages?")
   // on Mori's menu surface, with Mori's blue for the main button, links
   // and focus.
-  const SkColor primary = SkColorSetRGB(0x29, 0x8E, 0xCD);
+  const SkColor primary = dark ? kPrimaryDark : kPrimaryLight;
   mixer[ui::kColorAccent] = {primary};
   mixer[ui::kColorBubbleBackground] = {p.menu};
   mixer[ui::kColorBubbleBorder] = {p.menu_border};
@@ -171,7 +170,7 @@ void AddMoriColorMixer(ui::ColorProvider* provider,
   mixer[kColorInfoBarForeground] = {p.foreground};
   mixer[kColorInfoBarButtonIcon] = {p.menu_icon};
   mixer[kColorInfoBarButtonIconHovered] = {p.foreground};
-  mixer[kColorInfoBarButtonIconDisabled] = {p.toolbar_icon_disabled};
+  mixer[kColorInfoBarButtonIconDisabled] = {SkColorSetA(p.foreground, 0x66)};
 
   // Address field and suggestions.
   // The site icon sits in the pill without Chromium's round chip.

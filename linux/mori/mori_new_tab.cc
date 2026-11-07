@@ -18,6 +18,7 @@
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_layout.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "content/public/browser/navigation_handle.h"
 #include "third_party/skia/include/core/SkPathBuilder.h"
 #include "content/public/browser/web_contents.h"
@@ -94,8 +95,8 @@ class NewTabView : public views::View {
     canvas->DrawImageInt(search, field.x() + 16,
                          field.y() + (field.height() - search.height()) / 2);
     // The shortcut, as key caps.
-    const gfx::FontList caps_font = UiFont();
-    const int cap_height = std::max(20, caps_font.GetHeight() + 4);
+    const gfx::FontList caps_font = UiCaptionFont(gfx::Font::Weight::MEDIUM);
+    const int cap_height = caps_font.GetHeight() + 2 * kKeyCapPaddingV;
     int right = field.right() - 14;
 #if BUILDFLAG(IS_MAC)
     const std::u16string modifier = u"⌘";
@@ -103,13 +104,15 @@ class NewTabView : public views::View {
     const std::u16string modifier = u"Ctrl";
 #endif
     for (const std::u16string& key : {std::u16string(u"L"), modifier}) {
-      const int width = std::max(20, gfx::GetStringWidth(key, caps_font) + 10);
+      const int width =
+          std::max(cap_height,
+                   gfx::GetStringWidth(key, caps_font) + 2 * kKeyCapPaddingH);
       const gfx::Rect cap(right - width, field.y() + (field.height() - cap_height) / 2,
                           width, cap_height);
       cc::PaintFlags cap_flags;
       cap_flags.setAntiAlias(true);
       cap_flags.setColor(SkColorSetA(foreground, 0x14));
-      canvas->DrawRoundRect(gfx::RectF(cap), 4, cap_flags);
+      canvas->DrawRoundRect(gfx::RectF(cap), kRadiusChip, cap_flags);
       canvas->DrawStringRectWithFlags(key, caps_font, muted, cap,
                                       gfx::Canvas::TEXT_ALIGN_CENTER);
       right = cap.x() - 4;
@@ -218,11 +221,9 @@ class NewTabPages : public TabStripModelObserver,
     Update();
   }
 
-  ~NewTabPages() override {
-    if (browser_view_->browser()) {
-      browser_view_->browser()->GetTabStripModel()->RemoveObserver(this);
-    }
-  }
+  // Owned by a BrowserView property, so this runs after ~BrowserView: the
+  // browser is gone. ~TabStripModelObserver stops the observation.
+  ~NewTabPages() override = default;
 
   // TabStripModelObserver:
   void OnTabStripModelChanged(

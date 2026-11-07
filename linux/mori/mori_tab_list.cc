@@ -33,6 +33,8 @@
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
 #include "chrome/browser/ui/views/mori/mori_sidebar.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
+#include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/saved_tab_groups/public/tab_group_sync_service.h"
 #include "components/tabs/public/tab_interface.h"
@@ -59,14 +61,15 @@
 namespace mori {
 namespace {
 
-constexpr int kButtonSize = 28;
 // The bar's inset from the sidebar's edges.
 constexpr int kBarInset = 7;
 
 // Mori's sidebar metrics.
 constexpr int kRowHeight = 36;
-constexpr int kRowRadius = 8;
-constexpr int kRowContentInset = 7;
+constexpr int kRowRadius = kRadiusRow;
+// Where the rows' favicons start; their titles start 8px after them.
+constexpr int kRowContentInset = 6;
+constexpr int kRowIconGap = 8;
 
 constexpr base::TimeDelta kArchiveCheckInterval = base::Minutes(10);
 
@@ -107,7 +110,7 @@ class AddTabRow : public views::Button {
       : views::Button(std::move(callback)) {
     auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kHorizontal,
-        gfx::Insets::TLBR(0, kRowContentInset, 0, 0), 10));
+        gfx::Insets::TLBR(0, kRowContentInset, 0, 0), kRowIconGap));
     layout->set_cross_axis_alignment(
         views::BoxLayout::CrossAxisAlignment::kCenter);
     icon_ = AddChildView(std::make_unique<views::ImageView>());
@@ -164,6 +167,9 @@ class MoriTabListHeader : public views::View, public TabStripModelObserver {
         },
         browser)));
     model_->AddObserver(this);
+    // A folder can appear or go without the tab strip changing.
+    folders_subscription_ = AddFoldersChangedCallback(base::BindRepeating(
+        &MoriTabListHeader::Update, base::Unretained(this)));
     Update();
   }
 
@@ -201,6 +207,7 @@ class MoriTabListHeader : public views::View, public TabStripModelObserver {
   raw_ptr<TabStripModel> model_ = nullptr;
   raw_ptr<FavoritesSeparator> separator_ = nullptr;
   raw_ptr<views::View> add_tab_ = nullptr;
+  base::CallbackListSubscription folders_subscription_;
 };
 
 BEGIN_METADATA(MoriTabListHeader)
@@ -217,31 +224,29 @@ class SidebarBar : public views::View,
         gfx::Insets::VH(6, kBarInset), 2))
         ->set_cross_axis_alignment(
             views::BoxLayout::CrossAxisAlignment::kCenter);
-    // Mori: the library (history and bookmarks) at the start.
-    auto library = views::CreateVectorImageButtonWithNativeTheme(
-        base::BindRepeating(
-            [](BrowserWindowInterface* browser) {
-              chrome::ExecuteCommand(browser, IDC_SHOW_HISTORY);
-            },
-            browser_.get()),
-        LucideIcon("library-big"), 16);
+    // Mori: the library (history and bookmarks) at the start. Toolbar
+    // buttons, so they match the toolbar's in size, colour and hover.
+    auto library = std::make_unique<ToolbarButton>(base::BindRepeating(
+        [](BrowserWindowInterface* browser) {
+          chrome::ExecuteCommand(browser, IDC_SHOW_HISTORY);
+        },
+        browser_.get()));
+    library->SetVectorIcon(LucideIcon("library-big"));
 #if BUILDFLAG(IS_MAC)
     library->SetTooltipText(u"History & Bookmarks (⌘Y)");
 #else
     library->SetTooltipText(u"History & Bookmarks (Ctrl+Y)");
 #endif
-    library->SetPreferredSize(gfx::Size(kButtonSize, kButtonSize));
     AddChildView(std::move(library));
     // Mori: the assistant beside the library.
-    auto assistant = views::CreateVectorImageButtonWithNativeTheme(
-        base::BindRepeating(&ToggleAssistant, browser_.get()),
-        LucideIcon("sparkles"), 16);
+    auto assistant = std::make_unique<ToolbarButton>(
+        base::BindRepeating(&ToggleAssistant, browser_.get()));
+    assistant->SetVectorIcon(LucideIcon("sparkles"));
 #if BUILDFLAG(IS_MAC)
     assistant->SetTooltipText(u"Assistant (⇧⌘K)");
 #else
     assistant->SetTooltipText(u"Assistant (Ctrl+Shift+K)");
 #endif
-    assistant->SetPreferredSize(gfx::Size(kButtonSize, kButtonSize));
     AddChildView(std::move(assistant));
 
     archive_timer_.Start(FROM_HERE, kArchiveCheckInterval, this,

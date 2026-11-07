@@ -18,6 +18,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/class_property.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -132,19 +133,15 @@ std::vector<Group> Groups() {
   };
 }
 
-bool IsDark(const views::View* view) {
-  return color_utils::IsDark(
-      view->GetColorProvider()->GetColor(ui::kColorFrameActive));
-}
-
 // A key cap: the shortcut in a small rounded chip.
 class KeyCap : public views::Label {
   METADATA_HEADER(KeyCap, views::Label)
 
  public:
   explicit KeyCap(const std::u16string& text) : views::Label(text) {
-    SetFontList(UiFont(gfx::Font::Weight::MEDIUM));
-    SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(2, 6)));
+    SetFontList(UiCaptionFont(gfx::Font::Weight::MEDIUM));
+    SetBorder(views::CreateEmptyBorder(
+        gfx::Insets::VH(kKeyCapPaddingV, kKeyCapPaddingH)));
   }
 
   void OnThemeChanged() override {
@@ -153,7 +150,7 @@ class KeyCap : public views::Label {
     SetEnabledColor(dark ? SkColorSetRGB(0xC8, 0xC8, 0xC9)
                          : SkColorSetRGB(0x45, 0x47, 0x4A));
     SetBackground(views::CreateRoundedRectBackground(
-        SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, 0x14), 4));
+        SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, 0x14), kRadiusChip));
   }
 };
 

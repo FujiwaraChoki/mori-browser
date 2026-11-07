@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
+#include "chrome/browser/ui/views/mori/mori_layout.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "components/input/native_web_keyboard_event.h"
@@ -77,7 +78,6 @@ constexpr int kControlSize = 32;
 constexpr int kControlShadowRoom = 6;
 constexpr int kControlGap = 12;
 constexpr float kCardRadius = 10;
-constexpr float kBackdropRadius = 6;
 
 // One of Zen's Glance buttons: a light grey disc with a slate glyph, in
 // both appearances.
@@ -234,7 +234,8 @@ class PeekView : public views::View,
     cc::PaintFlags dim;
     dim.setAntiAlias(true);
     dim.setColor(SkColorSetA(SK_ColorBLACK, dark ? 0x99 : 0x73));
-    canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kBackdropRadius, dim);
+    canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kContentCardRadius,
+                          dim);
     // The card's shadow; the page covers the card itself.
     cc::PaintFlags card;
     card.setAntiAlias(true);

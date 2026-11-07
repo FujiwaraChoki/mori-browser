@@ -51,6 +51,7 @@
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
 #include "chrome/browser/ui/views/mori/mori_tab_list.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "chrome/common/pref_names.h"
 #include "components/content_settings/core/browser/cookie_settings.h"
 #include "components/content_settings/core/common/pref_names.h"
@@ -99,7 +100,6 @@ constexpr int kRailWidth = 200;
 constexpr int kContentMaxWidth = 620;
 constexpr int kLabelWidth = 150;
 constexpr int kMaxSegments = 4;
-constexpr SkColor kPrimary = SkColorSetRGB(0x29, 0x8E, 0xCD);
 
 enum class Category {
   kGeneral,
@@ -138,23 +138,6 @@ constexpr std::pair<int, const char16_t*> kArchiveOptions[] = {
     {0, u"Never"},  {12, u"12 hr"},   {24, u"1 day"},
     {72, u"3 days"}, {168, u"1 week"}, {720, u"30 days"},
 };
-
-bool IsDark(const views::View* view) {
-  return view->GetColorProvider() &&
-         color_utils::IsDark(
-             view->GetColorProvider()->GetColor(ui::kColorFrameActive));
-}
-
-SkColor Foreground(const views::View* view, SkAlpha alpha = 0xFF) {
-  return SkColorSetA(IsDark(view) ? SkColorSetRGB(0xEE, 0xEE, 0xEF)
-                                  : SkColorSetRGB(0x1D, 0x1F, 0x22),
-                     alpha);
-}
-
-SkColor Muted(const views::View* view) {
-  return IsDark(view) ? SkColorSetRGB(0xA0, 0xA1, 0xA2)
-                      : SkColorSetRGB(0x5A, 0x5C, 0x5E);
-}
 
 // A label whose colour follows the theme: foreground or muted.
 class ThemedLabel : public views::Label {
@@ -520,8 +503,8 @@ class SettingsSheet : public views::View {
                 if (active || hovered) {
                   flags.setColor(Foreground(
                       b, active ? (IsDark(b) ? 0x1A : 0x12) : 0x0D));
-                  canvas->DrawRoundRect(gfx::RectF(b->GetLocalBounds()), 6.4f,
-                                        flags);
+                  canvas->DrawRoundRect(gfx::RectF(b->GetLocalBounds()),
+                                        kRadiusControl, flags);
                 }
                 const gfx::ImageSkia image = gfx::CreateVectorIcon(
                     LucideIcon(icon), 15,
@@ -614,17 +597,17 @@ class SettingsSheet : public views::View {
                 if (active) {
                   flags.setColor(IsDark(b) ? SkColorSetA(SK_ColorWHITE, 0x29)
                                            : SK_ColorWHITE);
-                  canvas->DrawRoundRect(bounds, 6.4f, flags);
+                  canvas->DrawRoundRect(bounds, kRadiusControl, flags);
                 } else if (hovered) {
                   flags.setColor(Foreground(b, 0x12));
-                  canvas->DrawRoundRect(bounds, 6.4f, flags);
+                  canvas->DrawRoundRect(bounds, kRadiusControl, flags);
                 }
                 if (!segmented && !active) {
                   flags.setStyle(cc::PaintFlags::kStroke_Style);
                   flags.setStrokeWidth(1);
                   flags.setColor(Foreground(b, 0x2A));
                   bounds.Inset(0.5f);
-                  canvas->DrawRoundRect(bounds, 6, flags);
+                  canvas->DrawRoundRect(bounds, kRadiusControl - 0.5f, flags);
                 }
                 canvas->DrawStringRectWithFlags(
                     label,
@@ -662,7 +645,7 @@ class SettingsSheet : public views::View {
             [](bool on, views::Button* b, gfx::Canvas* canvas, bool hovered) {
               cc::PaintFlags flags;
               flags.setAntiAlias(true);
-              flags.setColor(on ? kPrimary
+              flags.setColor(on ? Primary(b)
                                 : Foreground(b, IsDark(b) ? 0x26 : 0x40));
               canvas->DrawRoundRect(gfx::RectF(b->GetLocalBounds()), 10, flags);
               flags.setColor(SK_ColorWHITE);
@@ -682,7 +665,7 @@ class SettingsSheet : public views::View {
                gfx::Canvas* canvas, bool hovered) {
               cc::PaintFlags flags;
               flags.setAntiAlias(true);
-              flags.setColor(primary ? SkColorSetA(kPrimary, hovered ? 0xE6 : 0xFF)
+              flags.setColor(primary ? SkColorSetA(Primary(b), hovered ? 0xE6 : 0xFF)
                                      : Foreground(b, hovered ? 0x1F : 0x14));
               canvas->DrawRoundRect(gfx::RectF(b->GetLocalBounds()), 6, flags);
               canvas->DrawStringRectWithFlags(
@@ -1241,7 +1224,7 @@ class SettingsSheet : public views::View {
         base::BindRepeating([](views::Button* b, gfx::Canvas* canvas,
                                bool hovered) {
           canvas->DrawImageInt(
-              gfx::CreateVectorIcon(LucideIcon("trees"), 28, kPrimary), 0, 0);
+              gfx::CreateVectorIcon(LucideIcon("trees"), 28, Primary(b)), 0, 0);
         }),
         u"Mori"));
     auto* text = row->AddChildView(std::make_unique<views::BoxLayoutView>());

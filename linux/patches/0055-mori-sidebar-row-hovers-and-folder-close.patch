@@ -1,0 +1,131 @@
+--- a/chrome/browser/ui/views/tabs/tab/tab_close_button.cc
++++ b/chrome/browser/ui/views/tabs/tab/tab_close_button.cc
+@@ -22,6 +22,7 @@
+ #include "ui/gfx/image/image_skia_operations.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/animation/ink_drop.h"
++#include "ui/views/border.h"
+ #include "ui/views/controls/focus_ring.h"
+ #include "ui/views/controls/highlight_path_generator.h"
+ #include "ui/views/property_effects.h"
+@@ -62,6 +63,10 @@
+   views::InkDrop::Get(this)->SetVisibleOpacity(0.14f);
+ 
+   SetImageCentered(true);
++  // Mori: a 24px hover box around the X (LabelButton's default border left
++  // only 16x18 for the highlight and for clicks).
++  SetBorder(views::CreateEmptyBorder(gfx::Insets(2)));
++  SetHorizontalAlignment(gfx::ALIGN_CENTER);
+ 
+   // Disable animation so that the hover indicator shows up immediately to help
+   // avoid mis-clicks.
+@@ -76,8 +81,10 @@
+   // but needs to be explicitly mirrored for RTL.
+   // TODO(http://crbug.com/40120351): Make ink drops in RTL work the same way as
+   // focus rings.
++  // Mori: 6px rounded squares, like the toolbar's buttons and the rows.
+   auto ink_drop_highlight_path =
+-      std::make_unique<views::CircleHighlightPathGenerator>(gfx::Insets());
++      std::make_unique<views::RoundRectHighlightPathGenerator>(gfx::Insets(),
++                                                               6);
+   ink_drop_highlight_path->set_use_contents_bounds(true);
+   ink_drop_highlight_path->set_use_mirrored_rect(true);
+   views::HighlightPathGenerator::Install(this,
+@@ -87,7 +94,8 @@
+   // TODO(http://crbug.com/40120351): Once this bug is solved and explicit
+   // mirroring for ink drops is not needed, we can combine these two.
+   auto ring_highlight_path =
+-      std::make_unique<views::CircleHighlightPathGenerator>(gfx::Insets());
++      std::make_unique<views::RoundRectHighlightPathGenerator>(gfx::Insets(),
++                                                               6);
+   ring_highlight_path->set_use_contents_bounds(true);
+   views::FocusRing::Get(this)->SetPathGenerator(std::move(ring_highlight_path));
+ 
+@@ -105,8 +113,10 @@
+     return;
+   }
+   colors_ = std::move(colors);
+-  views::InkDrop::Get(this)->SetBaseColor(
+-      color_utils::GetColorWithMaxContrast(colors_.background_color));
++  // Mori: the X's own colour. Mori's row fills are translucent, and the
++  // contrast of their colour without its alpha picks black on dark rows,
++  // where the hover would not show.
++  views::InkDrop::Get(this)->SetBaseColor(colors_.foreground_color);
+   views::FocusRing::Get(this)->SetColorId(
+       colors_.close_button_focus_ring_color);
+ 
+--- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+@@ -23,6 +23,9 @@
+ #include "third_party/skia/include/core/SkRRect.h"
+ #include "ui/base/theme_provider.h"
+ #include "ui/gfx/canvas.h"
++#include "ui/gfx/color_utils.h"
++#include "ui/color/color_provider.h"
++#include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/gfx/scoped_canvas.h"
+ #include "ui/views/view_utils.h"
+@@ -215,6 +218,23 @@
+   const bool frame_active = delegate_->GetView()->GetWidget()
+                                 ? delegate_->GetView()->GetWidget()->ShouldPaintAsActive()
+                                 : true;
++  // Mori: a favorite already sits on a tile at rest, so hovering it lifts
++  // the tile to the address field's hover fill; Mori's lighter row hover
++  // would dim it.
++  if (delegate_->IsPinned() &&
++      selection_state == TabStyle::TabSelectionState::kInactive &&
++      delegate_->ShouldPaintTabBackgroundColor()) {
++    const ui::ColorProvider* colors = delegate_->GetView()->GetColorProvider();
++    const SkColor rest = colors->GetColor(
++        frame_active ? kColorTabBackgroundInactiveFrameActive
++                     : kColorTabBackgroundInactiveFrameInactive);
++    const SkColor hover = colors->GetColor(kColorLocationBarBackgroundHovered);
++    const float amount =
++        delegate_->IsHovering()             ? 1.0f
++        : delegate_->IsHoverAnimationActive() ? delegate_->GetHoverAnimationValue()
++                                              : 0.0f;
++    return color_utils::AlphaBlend(hover, rest, amount);
++  }
+   // Mori: a hovered row gets Mori 3's hover fill outright. Chromium scales
+   // it by a contrast ratio, which Mori's translucent fills bring to nothing.
+   if (delegate_->IsHovering()) {
+--- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
+@@ -718,7 +718,25 @@
+         const bool opening_sidebar_row =
+             animation_axis_ == AnimationAxis::kVertical &&
+             !start_it->second.visible && target_it->second.visible;
+-        if (opening_sidebar_row) {
++        // Mori: a row hidden by a closing folder keeps its height and fades
++        // as it slides up under the header, instead of being squashed.
++        const bool closing_sidebar_row =
++            animation_axis_ == AnimationAxis::kVertical &&
++            start_it->second.visible && !target_it->second.visible;
++        if (closing_sidebar_row) {
++          gfx::Rect final_bounds = start_it->second.bounds;
++          final_bounds.set_y(target_it->second.bounds.y() - 6);
++          interpolated_child.bounds = host_offsets.InterpolateChildBounds(
++              value, start_it->second.bounds, final_bounds);
++          if (!child_view->layer()) {
++            child_view->SetPaintToLayer();
++            child_view->layer()->SetFillsBoundsOpaquely(false);
++          }
++          // Hidden at the end; opaque again for when it next shows.
++          child_view->layer()->SetOpacity(
++              value < 1.0 ? static_cast<float>(1.0 - value) : 1.0f);
++          SetMoriScale(child_view, interpolated_child.bounds, 1.0);
++        } else if (opening_sidebar_row) {
+           // Mori: reveal a full-height row with a short slide and fade. Growing
+           // from zero height repeatedly relayouts the favicon, title and close
+           // button into a cramped row, making folder opening look crushed.
+@@ -747,7 +765,8 @@
+         // In the case layouts are updated mid-animation, ensure any previously
+         // added views that are now treated as moved views are snapped to being
+         // opaque.
+-        if (!opening_sidebar_row && child_view->layer() &&
++        if (!opening_sidebar_row && !closing_sidebar_row &&
++            child_view->layer() &&
+             (child_view->layer()->opacity() != 1.0f)) {
+           child_view->layer()->SetOpacity(1.0f);
+           // Mori: and back to full size.

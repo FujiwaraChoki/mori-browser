@@ -29,6 +29,7 @@
 #include "chrome/browser/ui/views/mori/mori_codex.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_markdown.h"
+#include "chrome/browser/ui/views/mori/mori_style.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/class_property.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -700,25 +701,6 @@ class AssistantSession : public CodexServer::Delegate {
 
 // ---- Panel ------------------------------------------------------------------
 
-bool IsDark(const views::View* view) {
-  return view->GetColorProvider() &&
-         color_utils::IsDark(
-             view->GetColorProvider()->GetColor(ui::kColorFrameActive));
-}
-
-SkColor Foreground(const views::View* v) {
-  return IsDark(v) ? SkColorSetRGB(0xEE, 0xEE, 0xEF)
-                   : SkColorSetRGB(0x1D, 0x1F, 0x22);
-}
-SkColor Muted(const views::View* v) {
-  return IsDark(v) ? SkColorSetRGB(0xA0, 0xA1, 0xA2)
-                   : SkColorSetRGB(0x5A, 0x5C, 0x5E);
-}
-// Mori's primary (oklch 0.645 0.11 241 / 0.62 0.13 241.5).
-SkColor Primary(const views::View* v) {
-  return IsDark(v) ? SkColorSetRGB(0x48, 0x95, 0xCA)
-                   : SkColorSetRGB(0x29, 0x8E, 0xCD);
-}
 
 // Mori's text button: 30px high, 6px corners, 13px medium text; the
 // primary one in Mori's blue, the others a faint wash of the text colour.
@@ -1027,9 +1009,8 @@ class AssistantPanel : public views::View, public views::TextfieldController {
                   },
                   browser_view_->browser()->GetWeakPtr(), url));
           style.tooltip = base::UTF8ToUTF16(url.spec());
-          style.override_color = IsDark(this)
-                                     ? SkColorSetRGB(0x8A, 0xB4, 0xF8)
-                                     : SkColorSetRGB(0x19, 0x67, 0xD2);
+          // Links in Mori's blue, as everywhere else in Mori.
+          style.override_color = Primary(this);
         } else {
           style.override_color = block.kind == markdown::Block::kQuote
                                      ? Muted(this) : Foreground(this);

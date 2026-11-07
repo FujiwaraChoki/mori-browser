@@ -28,6 +28,8 @@
 #include "ui/events/event_observer.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/views/animation/animation_delegate_views.h"
+#include "ui/views/bubble/bubble_dialog_delegate_view.h"
+#include "ui/views/widget/widget_delegate.h"
 #include "ui/views/event_monitor.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_observer.h"
@@ -91,18 +93,60 @@ class SidebarState : public ui::EventObserver,
   bool hidden() const { return hidden_; }
   bool peeking() const { return peeking_; }
 
+  // Ctrl+S and the sidebar toggle. The sidebar slides: hiding, the page
+  // takes the window at once and the sidebar glides out over it; docking,
+  // it glides in first and the page makes room at the end.
   void Toggle() {
-    hidden_ = !hidden_;
+    const bool animate = gfx::Animation::ShouldRenderRichAnimation() &&
+                         browser_view_->GetWidget() &&
+                         browser_view_->GetWidget()->IsVisible();
+    if (docking_) {
+      // Toggled again while sliding in to dock: slide back out.
+      docking_ = false;
+      suppress_reveal_ = true;
+      showing_ = false;
+      StartSlide();
+      return;
+    }
+    if (!hidden_) {
+      SetHidden(true, animate ? 1 : 0);
+      if (animate) {
+        // The pointer is likely on the sidebar (its toggle): don't let it
+        // bring the sidebar straight back.
+        suppress_reveal_ = true;
+        showing_ = false;
+        StartSlide();
+      }
+      return;
+    }
+    if (animate && shown_ < 1) {
+      keep_timer_.Stop();
+      show_timer_.Stop();
+      leaving_window_ = false;
+      docking_ = true;
+      showing_ = true;
+      SetWindowButtonsVisible(browser_view_->GetWidget(), true);
+      StartSlide();
+      return;
+    }
+    SetHidden(false, 1);
+  }
+
+  // Docks or hides the sidebar at once, with a hidden one `shown` in.
+  void SetHidden(bool hidden, double shown) {
+    hidden_ = hidden;
     // As in Zen, a hidden sidebar stays in the layout, floating over the page
     // and translated out of sight. Showing and hiding it only moves it; it
     // never relayouts the window. Docked, it sits where the layout puts it.
     peeking_ = hidden_;
-    showing_ = false;
+    showing_ = hidden_ && shown > 0;
+    docking_ = false;
+    suppress_reveal_ = false;
     leaving_window_ = false;
     keep_timer_.Stop();
     show_timer_.Stop();
     slide_.Stop();
-    shown_ = hidden_ ? 0 : 1;
+    shown_ = hidden_ ? shown : 1;
     if (hidden_ && browser_view_->GetWidget()) {
       monitor_ = MonitorWindow(
           this, browser_view_->GetWidget(),
@@ -117,7 +161,7 @@ class SidebarState : public ui::EventObserver,
 
   // ui::EventObserver:
   void OnEvent(const ui::Event& event) override {
-    if (!hidden_) {
+    if (!hidden_ || docking_) {
       return;
     }
     if (!event.IsLocatedEvent()) {
@@ -142,6 +186,14 @@ class SidebarState : public ui::EventObserver,
       return;
     }
     const bool over = point.x() <= kRevealEdge || IsOverSidebar(point);
+    // Just hidden from the sidebar itself: it only comes back once the
+    // pointer has been somewhere else.
+    if (suppress_reveal_) {
+      if (over) {
+        return;
+      }
+      suppress_reveal_ = false;
+    }
     // Back in the window after crossing the sidebar's edge: the first move
     // anywhere else closes it at once.
     if (leaving_window_) {
@@ -298,11 +350,40 @@ class SidebarState : public ui::EventObserver,
     }
   }
 
+  // Whether a bubble or popup (page info, an extension's popup, ...) is
+  // open from the floating sidebar. It would be left pointing at nothing.
+  bool HasOpenAnchoredUi() const {
+    if (!browser_view_->GetWidget()) {
+      return false;
+    }
+    const std::vector<views::View*> peek_views = PeekViews();
+    for (views::Widget* widget : views::Widget::GetAllOwnedWidgets(
+             browser_view_->GetWidget()->GetNativeView())) {
+      if (!widget->IsVisible() || !widget->widget_delegate()) {
+        continue;
+      }
+      const views::BubbleDialogDelegate* bubble =
+          widget->widget_delegate()->AsBubbleDialogDelegate();
+      const views::View* anchor = bubble ? bubble->GetAnchorView() : nullptr;
+      if (anchor && std::ranges::any_of(peek_views, [anchor](views::View* v) {
+            return v->Contains(anchor);
+          })) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Slide the floating sidebar back out of sight.
   void Hide() {
     keep_timer_.Stop();
     show_timer_.Stop();
-    if (!showing_) {
+    if (!showing_ || docking_) {
+      return;
+    }
+    if (HasOpenAnchoredUi()) {
+      // Try again once it closes.
+      keep_timer_.Start(FROM_HERE, kKeepHover, this, &SidebarState::Hide);
       return;
     }
     showing_ = false;
@@ -324,6 +405,11 @@ class SidebarState : public ui::EventObserver,
   }
 
   void FinishSlide() {
+    if (docking_ && showing_) {
+      // In: now the page makes room for it.
+      SetHidden(false, 1);
+      return;
+    }
     shown_ = showing_ ? 1 : 0;
     ApplySlide();
     // macOS: the traffic lights go with the sidebar, as in Arc.
@@ -455,6 +541,11 @@ class SidebarState : public ui::EventObserver,
   GeometryObserver geometry_observer_{this};
   bool hidden_ = false;
   bool peeking_ = false;
+  // Sliding in to dock (Ctrl+S on a hidden sidebar).
+  bool docking_ = false;
+  // Hidden from the sidebar: the pointer on it doesn't reveal it until it
+  // has left it.
+  bool suppress_reveal_ = false;
   // Peeking, whether it's (sliding) in, and how far in it is (0 to 1).
   bool showing_ = false;
   double shown_ = 1;

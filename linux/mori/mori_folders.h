@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "base/callback_list.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "components/tabs/public/tab_interface.h"
 
@@ -87,6 +89,11 @@ void RestoreTabFolder(content::WebContents* contents,
 std::optional<FolderInfo> GetTabFolder(const tabs::TabInterface* tab);
 
 // The folders, in sidebar order.
+// Runs `callback` when a folder is made, changed or removed, or a tab
+// changes folder.
+base::CallbackListSubscription AddFoldersChangedCallback(
+    base::RepeatingClosure callback);
+
 std::vector<FolderInfo> ListFolders(BrowserWindowInterface* browser);
 
 // Creates a folder with a blank tab and starts renaming its header.

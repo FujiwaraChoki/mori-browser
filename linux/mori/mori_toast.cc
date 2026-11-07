@@ -31,11 +31,13 @@ namespace mori {
 namespace {
 
 constexpr base::TimeDelta kShowFor = base::Milliseconds(3500);
-constexpr int kHeight = 40;
+// Zen's toast (zen-browser-ui.css): 42px high, 14px corners, semibold.
+constexpr int kHeight = 42;
 constexpr int kPadding = 14;
+constexpr float kRadius = 14;
 constexpr int kInset = 8;
-// Room around the pill for its shadow.
-constexpr int kShadow = 12;
+// Room around the pill for its shadow (22px blur).
+constexpr int kShadow = 16;
 
 class ToastView : public views::View {
   METADATA_HEADER(ToastView, views::View)
@@ -50,7 +52,7 @@ class ToastView : public views::View {
   }
 
   gfx::Size PillSize() const {
-    return gfx::Size(gfx::GetStringWidth(text_, UiFont(gfx::Font::Weight::BOLD)) + 2 * kPadding,
+    return gfx::Size(gfx::GetStringWidth(text_, UiFont(gfx::Font::Weight::SEMIBOLD)) + 2 * kPadding,
                      kHeight);
   }
 
@@ -59,36 +61,30 @@ class ToastView : public views::View {
         GetColorProvider()->GetColor(ui::kColorFrameActive));
     gfx::RectF pill(GetLocalBounds());
     pill.Inset(kShadow);
-    constexpr float kRadius = 6;
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    // Zen's pill: a vertical navy gradient (blue in light mode) on a soft
-    // shadow, with a light outline and white text.
-    flags.setColor(SK_ColorBLACK);
+    // Zen's pill: a vertical navy gradient (blue in light mode) on a soft,
+    // even shadow, with no border and white text.
+    const SkColor top = dark ? SkColorSetRGB(0x13, 0x2A, 0x47)
+                             : SkColorSetRGB(0x1A, 0x78, 0xF0);
+    const SkColor bottom = dark ? SkColorSetRGB(0x12, 0x26, 0x40)
+                                : SkColorSetRGB(0x19, 0x69, 0xD0);
+    // The shadow pass also draws the shape itself, in the gradient's
+    // colour, so its edge can't show around the pill.
+    flags.setColor(bottom);
     flags.setLooper(gfx::CreateShadowDrawLooper(
-        {gfx::ShadowValue(gfx::Vector2d(0, 4), 16,
-                          SkColorSetA(SK_ColorBLACK, dark ? 0x4D : 0x1F))}));
+        {gfx::ShadowValue(gfx::Vector2d(), 22,
+                          SkColorSetA(SK_ColorBLACK, dark ? 0x66 : 0x1A))}));
     canvas->DrawRoundRect(pill, kRadius, flags);
     flags.setLooper(nullptr);
     const SkPoint points[2] = {SkPoint::Make(0, pill.y()),
                                SkPoint::Make(0, pill.bottom())};
-    const SkColor4f colors[2] = {
-        SkColor4f::FromColor(dark ? SkColorSetRGB(0x13, 0x2A, 0x47)
-                                  : SkColorSetRGB(0x1A, 0x78, 0xF0)),
-        SkColor4f::FromColor(dark ? SkColorSetRGB(0x12, 0x26, 0x40)
-                                  : SkColorSetRGB(0x19, 0x69, 0xD0))};
+    const SkColor4f colors[2] = {SkColor4f::FromColor(top),
+                                 SkColor4f::FromColor(bottom)};
     flags.setShader(cc::PaintShader::MakeLinearGradient(
         points, colors, nullptr, 2, SkTileMode::kClamp));
     canvas->DrawRoundRect(pill, kRadius, flags);
-    cc::PaintFlags outline;
-    outline.setAntiAlias(true);
-    outline.setStyle(cc::PaintFlags::kStroke_Style);
-    outline.setStrokeWidth(1);
-    outline.setColor(SkColorSetA(SK_ColorWHITE, dark ? 0xA6 : 0x59));
-    gfx::RectF edge = pill;
-    edge.Inset(0.5f);
-    canvas->DrawRoundRect(edge, kRadius - 0.5f, outline);
-    canvas->DrawStringRectWithFlags(text_, UiFont(gfx::Font::Weight::BOLD), SK_ColorWHITE,
+    canvas->DrawStringRectWithFlags(text_, UiFont(gfx::Font::Weight::SEMIBOLD), SK_ColorWHITE,
                                     gfx::ToEnclosingRect(pill),
                                     gfx::Canvas::TEXT_ALIGN_CENTER);
   }

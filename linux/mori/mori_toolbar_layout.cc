@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/scoped_multi_source_observation.h"
 #include "base/scoped_observation.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/single_thread_task_runner.h"
@@ -16,6 +17,9 @@
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/layout_constants.h"
+#include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+#include "chrome/browser/ui/views/mori/mori_sidebar.h"
 #include "chrome/browser/ui/views/toolbar/reload_button.h"
 #include "chrome/browser/ui/views/extensions/extensions_toolbar_desktop.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
@@ -31,6 +35,7 @@
 #include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/views/layout/flex_layout.h"
 #include "ui/views/layout/proposed_layout.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -62,6 +67,11 @@ constexpr int kTopPadding = 4;
 constexpr int kRowGap = 2;
 constexpr int kBottomPadding = 3;
 constexpr int kButtonGap = 2;
+// Between the address field's last page action and the first extension icon,
+// as between the page actions themselves.
+constexpr int kPillItemGap = 2;
+// The address field's hover controls fade in and out like Zen's.
+constexpr base::TimeDelta kRevealDuration = base::Milliseconds(150);
 // Used when the toolbar is asked for its preferred width.
 constexpr int kDefaultWidth = 240;
 
@@ -216,7 +226,12 @@ class SidebarToolbarLayout : public views::FlexLayout {
       const gfx::Size size(std::min(available_width, preferred.width()),
                            std::min(kSidebarToolbarRowHeight,
                                     preferred.height()));
-      const int extension_x = width - kHorizontalPadding - 4 - size.width();
+      // As far from the field's end as its page actions are.
+      const int extension_x =
+          width - kHorizontalPadding -
+          GetLayoutConstant(
+              LayoutConstant::kLocationBarTrailingDecorationEdgePadding) -
+          size.width();
       // A toolbar sibling drawn over the field keeps Chromium's native
       // extension ownership, pinning, drag-and-drop and popup anchors intact.
       // Advertise the full capacity, not the current animated width, so
@@ -248,15 +263,26 @@ class MoriSidebarToggle : public ToolbarButton {
               // Hides the sidebar (Ctrl+S), as in Mori and Arc.
               chrome::ExecuteCommand(browser, IDC_TOGGLE_VERTICAL_TABS);
             },
-            browser)) {
+            browser)),
+        browser_(browser) {
     SetVectorIcon(kLeftPanelCloseFlippableIcon);
-#if BUILDFLAG(IS_MAC)
-    SetTooltipText(u"Hide sidebar (⌘S)");
-#else
-    SetTooltipText(u"Hide sidebar (Ctrl+S)");
-#endif
     GetViewAccessibility().SetName(u"Toggle sidebar");
   }
+
+  // The button is also on the floating sidebar, where it docks it again.
+  std::u16string GetRenderedTooltipText(const gfx::Point& p) const override {
+#if BUILDFLAG(IS_MAC)
+    constexpr std::u16string_view kShortcut = u" (⌘S)";
+#else
+    constexpr std::u16string_view kShortcut = u" (Ctrl+S)";
+#endif
+    return std::u16string(IsSidebarHiddenIn(browser_) ? u"Keep sidebar open"
+                                                      : u"Hide sidebar") +
+           std::u16string(kShortcut);
+  }
+
+ private:
+  raw_ptr<BrowserWindowInterface> browser_;
 };
 
 BEGIN_METADATA(MoriSidebarToggle)
@@ -264,6 +290,11 @@ END_METADATA
 
 // Observes toolbar input and focus to reveal address-field actions. The top
 // row uses bare buttons, with no shared background around either group.
+//
+// At rest the pill shows its page actions and pinned extension icons, all
+// 5px from its end. Hovering it fades in the extensions menu (and the other
+// hover-only controls): the extension container slides left by their width
+// while they fade in, and the URL and page actions make room in step.
 class MoriToolbarController : public views::View,
                               public views::ViewObserver,
                               public ui::EventObserver,
@@ -277,9 +308,9 @@ class MoriToolbarController : public views::View,
   explicit MoriToolbarController(ToolbarView* toolbar) : toolbar_(toolbar) {
     SetProperty(views::kViewIgnoredByLayoutKey, true);
     SetCanProcessEventsWithinSubtree(false);
-    action_animation_.SetSlideDuration(base::Milliseconds(160));
+    action_animation_.SetSlideDuration(kRevealDuration);
     action_animation_.SetTweenType(gfx::Tween::EASE_IN_OUT);
-    observation_.Observe(toolbar);
+    observation_.AddObservation(toolbar);
     StartMonitoring();
   }
 
@@ -287,42 +318,73 @@ class MoriToolbarController : public views::View,
 
   // views::ViewObserver:
   void OnViewBoundsChanged(views::View* observed) override {
-    SetBoundsRect(gfx::Rect(observed->size()));
+    if (observed == toolbar_) {
+      SetBoundsRect(gfx::Rect(observed->size()));
+    }
+    // The extension container also changes size when an extension is
+    // pinned or unpinned; the address field's room follows it.
     UpdateAddressActions();
   }
-  void OnViewAddedToWidget(views::View*) override { StartMonitoring(); }
-  void OnViewRemovedFromWidget(views::View*) override { StopMonitoring(); }
-  void OnViewPropertyChanged(views::View*, const void* key, int64_t) override {
-    if (key == kSidebarToolbarLeadingInsetKey) {
+  void OnViewAddedToWidget(views::View* observed) override {
+    if (observed == toolbar_) {
+      StartMonitoring();
+    }
+  }
+  void OnViewRemovedFromWidget(views::View* observed) override {
+    if (observed == toolbar_) {
+      StopMonitoring();
+    }
+  }
+  void OnViewPropertyChanged(views::View* observed,
+                             const void* key,
+                             int64_t) override {
+    if (observed == toolbar_ && key == kSidebarToolbarLeadingInsetKey) {
       UpdateAddressActions();
     }
   }
   void OnViewIsDeleting(views::View* observed) override {
+    if (observed == observed_extensions_) {
+      observed_extensions_ = nullptr;
+      observation_.RemoveObservation(observed);
+      return;
+    }
     StopMonitoring();
-    observation_.Reset();
+    observed_extensions_ = nullptr;
+    observation_.RemoveAllObservations();
   }
 
   // Observe the whole native window so leaving the sibling extensions view
   // hides the controls too, rather than leaving them stuck after a hover.
   void OnEvent(const ui::Event& event) override {
-    if (IsEventInWindow(event, toolbar_->GetWidget())) {
-      if (event.IsLocatedEvent()) {
-        if (event.type() == ui::EventType::kMouseExited) {
-          // Child-view exits can be synthesized while crossing the pill.
-          if (!(event.flags() & ui::EF_IS_SYNTHESIZED)) {
-            pointer_exited_ = true;
-          }
-        } else {
-          pointer_in_widget_ = gfx::ToFlooredPoint(
-              event.AsLocatedEvent()->root_location_f());
-          pointer_exited_ = false;
-        }
+    if (!IsEventInWindow(event, toolbar_->GetWidget())) {
+      // The pointer is over a menu, a bubble or another window, so it is not
+      // over the address field, even where they overlap it.
+      if (event.IsLocatedEvent() && !pointer_exited_) {
+        pointer_exited_ = true;
+        UpdateAddressActions();
       }
-      UpdateAddressActions();
-      // Button actions and focus changes run after input observers.
+      return;
+    }
+    if (event.IsLocatedEvent()) {
+      if (event.type() == ui::EventType::kMouseExited) {
+        // Child-view exits can be synthesized while crossing the pill.
+        if (!(event.flags() & ui::EF_IS_SYNTHESIZED)) {
+          pointer_exited_ = true;
+        }
+      } else {
+        pointer_in_widget_ =
+            gfx::ToFlooredPoint(event.AsLocatedEvent()->root_location_f());
+        pointer_exited_ = false;
+      }
+    }
+    UpdateAddressActions();
+    // Button actions and focus changes run after input observers.
+    if (event.type() != ui::EventType::kMouseMoved &&
+        event.type() != ui::EventType::kMouseDragged) {
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-          FROM_HERE, base::BindOnce(&MoriToolbarController::UpdateAddressActions,
-                                   weak_factory_.GetWeakPtr()));
+          FROM_HERE,
+          base::BindOnce(&MoriToolbarController::UpdateAddressActions,
+                         weak_factory_.GetWeakPtr()));
     }
   }
   void OnDidChangeFocus(views::View*, views::View*) override {
@@ -337,7 +399,6 @@ class MoriToolbarController : public views::View,
     ApplyAddressActions();
   }
 
-
  private:
   void StartMonitoring() {
     if (!toolbar_->GetWidget() || monitor_) {
@@ -346,8 +407,8 @@ class MoriToolbarController : public views::View,
     monitor_ = MonitorWindow(
         this, toolbar_->GetWidget(),
         {ui::EventType::kMouseMoved, ui::EventType::kMouseDragged,
-         ui::EventType::kMouseExited, ui::EventType::kMousePressed, ui::EventType::kMouseReleased,
-         ui::EventType::kKeyPressed});
+         ui::EventType::kMouseExited, ui::EventType::kMousePressed,
+         ui::EventType::kMouseReleased, ui::EventType::kKeyPressed});
     focus_manager_ = toolbar_->GetFocusManager();
     if (focus_manager_) {
       focus_manager_->AddFocusChangeListener(this);
@@ -368,14 +429,41 @@ class MoriToolbarController : public views::View,
     }
   }
 
+  // Whether the pointer is over `address`.
+  bool PointerOver(views::View* address) const {
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
+    // Wayland has no global pointer position: GetCursorScreenPoint() is
+    // local to whichever surface has the pointer, menus included. Use the
+    // position of the window's own last event instead.
+    if (!pointer_in_widget_ || pointer_exited_) {
+      return false;
+    }
+    gfx::Point point = *pointer_in_widget_;
+    views::View::ConvertPointFromWidget(address, &point);
+    return address->GetLocalBounds().Contains(point);
+#else
+    const display::Screen* screen = display::Screen::Get();
+    return screen && address->GetBoundsInScreen().Contains(
+                         screen->GetCursorScreenPoint());
+#endif
+  }
+
   void UpdateAddressActions() {
-    if (!observation_.IsObserving() || !toolbar_->GetWidget()) {
+    if (!observation_.IsObservingSource(toolbar_.get()) ||
+        !toolbar_->GetWidget()) {
       return;
     }
     auto* extensions = ExtensionsFor(toolbar_);
-    views::View* address = toolbar_->location_bar_view();
+    LocationBarView* address = toolbar_->location_bar_view();
     if (!extensions || !address) {
       return;
+    }
+    if (observed_extensions_ != extensions) {
+      if (observed_extensions_) {
+        observation_.RemoveObservation(observed_extensions_);
+      }
+      observed_extensions_ = extensions;
+      observation_.AddObservation(extensions);
     }
     const bool sidebar = toolbar_->GetProperty(kSidebarToolbarLeadingInsetKey) >= 0;
     const bool popup = extensions->HasActivePopup();
@@ -383,21 +471,17 @@ class MoriToolbarController : public views::View,
                                     ? focus_manager_->GetFocusedView() : nullptr;
     const bool keyboard_focus = toolbar_->GetWidget()->IsActive() && focused &&
         (address->Contains(focused) || extensions->Contains(focused));
-    bool over_address = false;
-    if (display::Screen::Get()) {
-      over_address = address->GetBoundsInScreen().Contains(
-          display::Screen::Get()->GetCursorScreenPoint());
-    } else if (pointer_in_widget_ && !pointer_exited_) {
-      gfx::Point point = *pointer_in_widget_;
-      views::View::ConvertPointFromWidget(address, &point);
-      over_address = address->GetLocalBounds().Contains(point);
-    }
-    const bool hover = toolbar_->GetWidget()->IsActive() && toolbar_->IsDrawn() &&
-                       over_address;
+    // Hover follows the pointer whether or not the window has focus, as in
+    // Zen: pointer events only reach the window under it.
+    const bool hover = toolbar_->IsDrawn() && PointerOver(address);
+    // One hover state for the whole pill, icons included: Chromium's own
+    // turns the fill off over the icons, which are not its children.
+    address->SetMoriHover(sidebar ? std::optional<bool>(hover)
+                                  : std::nullopt);
     const bool reveal = !sidebar || hover || keyboard_focus || popup;
     // Reverse from the current value when the pointer crosses the edge again.
     // Native menus keep their anchor fully visible, and reduced motion skips
-    // both the opacity transition and the address field's changing inset.
+    // the transition.
     revealed_ = reveal;
     if (!sidebar || popup || !gfx::Animation::ShouldRenderRichAnimation()) {
       action_animation_.Reset(reveal ? 1.0 : 0.0);
@@ -417,8 +501,20 @@ class MoriToolbarController : public views::View,
     }
   }
 
+  static void SetLayerOpacity(views::View* view, float opacity) {
+    if (!view->layer()) {
+      view->SetPaintToLayer();
+      view->layer()->SetFillsBoundsOpaquely(false);
+    }
+    // Setting even an unchanged opacity schedules a frame.
+    if (view->layer()->opacity() != opacity) {
+      view->layer()->SetOpacity(opacity);
+    }
+  }
+
   void ApplyAddressActions() {
-    if (!observation_.IsObserving() || !toolbar_->GetWidget()) {
+    if (!observation_.IsObservingSource(toolbar_.get()) ||
+        !toolbar_->GetWidget()) {
       return;
     }
     auto* extensions = ExtensionsFor(toolbar_);
@@ -426,39 +522,55 @@ class MoriToolbarController : public views::View,
     if (!extensions || !address) {
       return;
     }
-    if (!extensions->layer()) {
-      extensions->SetPaintToLayer();
-      extensions->layer()->SetFillsBoundsOpaquely(false);
-    }
+    const bool sidebar =
+        toolbar_->GetProperty(kSidebarToolbarLeadingInsetKey) >= 0;
     const double progress = action_animation_.GetCurrentValue();
-    extensions->layer()->SetOpacity(1.0f);
-    extensions->SetCanProcessEventsWithinSubtree(true);
-    bool has_visible_action = false;
+    SetLayerOpacity(extensions, 1.0f);
+    // The pinned icons come first in the container; the hover-only controls
+    // (menu, access requests, ...) follow them.
+    int actions_end = 0;
     for (views::View* child : extensions->children()) {
       // Native action visibility already reflects pinning and popup ownership.
       // Keep these icons available even when the address field is not hovered.
       if (views::IsViewClass<ToolbarActionView>(child)) {
-        has_visible_action |= child->GetVisible();
+        if (child->GetVisible()) {
+          actions_end = std::max(actions_end, child->bounds().right());
+        }
         continue;
       }
-      if (!child->layer()) {
-        child->SetPaintToLayer();
-        child->layer()->SetFillsBoundsOpaquely(false);
+      SetLayerOpacity(child, static_cast<float>(progress));
+      if (child->GetCanProcessEventsWithinSubtree() != revealed_) {
+        child->SetCanProcessEventsWithinSubtree(revealed_);
       }
-      child->layer()->SetOpacity(static_cast<float>(progress));
-      child->SetCanProcessEventsWithinSubtree(revealed_);
     }
-    const bool sidebar =
-        toolbar_->GetProperty(kSidebarToolbarLeadingInsetKey) >= 0;
-    const int full_inset = sidebar && extensions->GetVisible()
-                               ? ExtensionWidth(
-                                     toolbar_->width(),
-                                     extensions->GetPreferredSize().width()) + 8
-                               : 0;
-    // Native layout places actions before the menu; reserve their full span
-    // even while the trailing menu is transparent to prevent URL overlap.
-    const int inset = static_cast<int>(
-        std::lround(full_inset * (has_visible_action ? 1.0 : progress)));
+    const int full = sidebar && extensions->GetVisible() ? extensions->width()
+                                                          : 0;
+    const int pinned = std::min(actions_end, full);
+    const int hidden = full - pinned;
+    // At rest the hover-only controls take no room: the container sits
+    // their width further right, where they are clipped at the field's end,
+    // and slides back as they fade in.
+    const int dx =
+        static_cast<int>(std::lround(hidden * (1.0 - progress)));
+    gfx::Transform transform;
+    transform.Translate(dx, 0);
+    if (extensions->GetTransform() != transform) {
+      extensions->SetTransform(transform);
+    }
+    const gfx::Rect clip =
+        dx ? gfx::Rect(0, 0, std::max(0, extensions->width() - dx),
+                       extensions->height())
+           : gfx::Rect();
+    if (extensions->layer()->clip_rect() != clip) {
+      extensions->layer()->SetClipRect(clip);
+    }
+    const bool takes_events = !sidebar || revealed_ || pinned > 0;
+    if (extensions->GetCanProcessEventsWithinSubtree() != takes_events) {
+      extensions->SetCanProcessEventsWithinSubtree(takes_events);
+    }
+    // The URL and the page actions end where the visible icons begin.
+    const int span = full - dx;
+    const int inset = span > 0 ? span + kPillItemGap : 0;
     if (address->GetProperty(kLocationBarTrailingInsetKey) != inset) {
       address->SetProperty(kLocationBarTrailingInsetKey, inset);
       address->InvalidateLayout();
@@ -466,6 +578,7 @@ class MoriToolbarController : public views::View,
   }
 
   raw_ptr<ToolbarView> toolbar_;
+  raw_ptr<views::View> observed_extensions_ = nullptr;
   raw_ptr<views::FocusManager> focus_manager_ = nullptr;
   std::unique_ptr<views::EventMonitor> monitor_;
   base::RepeatingTimer popup_timer_;
@@ -473,7 +586,8 @@ class MoriToolbarController : public views::View,
   bool pointer_exited_ = false;
   std::optional<gfx::Point> pointer_in_widget_;
   gfx::SlideAnimation action_animation_{this};
-  base::ScopedObservation<views::View, views::ViewObserver> observation_{this};
+  base::ScopedMultiSourceObservation<views::View, views::ViewObserver>
+      observation_{this};
   base::WeakPtrFactory<MoriToolbarController> weak_factory_{this};
 };
 

@@ -1,0 +1,343 @@
+--- a/chrome/browser/ui/layout_constants.cc
++++ b/chrome/browser/ui/layout_constants.cc
+@@ -77,9 +77,9 @@
+       return 7;
+     case LayoutConstant::kLocationBarInputTextIndent:
+       return 6;
+-    // Mori: Mori 3's pill keeps 4px after its last action.
++    // Mori: the pill's 24px item boxes sit 5px from every edge.
+     case LayoutConstant::kLocationBarTrailingDecorationEdgePadding:
+-      return touch_ui ? 3 : 4;
++      return touch_ui ? 3 : 5;
+     case LayoutConstant::kLocationBarTrailingDecorationAimEdgePadding:
+       return 5;
+     case LayoutConstant::kLocationBarTrailingDecorationInnerPadding:
+@@ -130,9 +130,9 @@
+       return touch_ui ? 4 : 6;
+     case LayoutConstant::kTabstripToolbarOverlap:
+       return 1;
+-    // Mori: Mori 3's toolbar buttons (30px, 16px icons).
++    // Mori: 28px toolbar buttons with 16px icons, as in Zen.
+     case LayoutConstant::kToolbarButtonHeight:
+-      return touch_ui ? 48 : 30;
++      return touch_ui ? 48 : 28;
+     case LayoutConstant::kToolbarButtonIconSize:
+       return touch_ui ? kDefaultTouchableIconSize : 16;
+     case LayoutConstant::kToolbarDividerCornerRadius:
+@@ -161,7 +161,8 @@
+     case LayoutConstant::kToolbarCornerRadius:
+     case LayoutConstant::kVerticalTabCornerRadius:
+       return 8;
+-    // Mori: Mori 3's sidebar rows are 36px high, 9px from the edge.
++    // Mori: Mori 3's sidebar rows are 36px high, 7px from the edge (the
++    // toolbar's inset).
+     case LayoutConstant::kVerticalTabHeight:
+       return 36;
+     // Mori: Mori 3's favorite tiles are 44px high.
+@@ -170,9 +171,10 @@
+     case LayoutConstant::kVerticalTabMinWidth:
+       return 32;
+     case LayoutConstant::kVerticalTabStripHorizontalPadding:
+-      return 9;
++      return 7;
++    // Mori: the bottom bar's buttons end level with the page card.
+     case LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding:
+-      return 12;
++      return 2;
+     case LayoutConstant::kVerticalTabStripCollapsedVerticalPadding:
+       return 8;
+     case LayoutConstant::kVerticalTabStripComboButtonIconSize:
+@@ -212,13 +214,14 @@
+       return gfx::Insets::VH(2, 2);
+ 
+     case LOCATION_BAR_PAGE_INFO_ICON_PADDING:
+-      return touch_ui ? gfx::Insets::VH(5, 10) : gfx::Insets::VH(4, 4);
++      // Mori: the lock's box matches the 24px page-action boxes.
++      return touch_ui ? gfx::Insets::VH(5, 10) : gfx::Insets::VH(5, 5);
+ 
+     case LOCATION_BAR_PAGE_ACTION_ICON_PADDING:
+       return touch_ui ? gfx::Insets::VH(5, 10)
+-                      : (features::IsPageActionsElevatedToolbarEnabled()
+-                             ? gfx::Insets::VH(3, 3)
+-                             : gfx::Insets::VH(2, 2));
++                      // Mori: 14px glyphs in 24px boxes (Zen's URL bar
++                      // buttons), so hover is a rounded square, not a ring.
++                      : gfx::Insets::VH(5, 5);
+ 
+     case TOOLBAR_ACTION_VIEW: {
+       // TODO(afakhry): Unify all toolbar button sizes on all platforms.
+@@ -226,8 +229,9 @@
+       return gfx::Insets(touch_ui ? 10 : 0);
+     }
+ 
++    // Mori: 16px icons in 28px buttons.
+     case TOOLBAR_BUTTON:
+-      return gfx::Insets(touch_ui ? 12 : 7);
++      return gfx::Insets(touch_ui ? 12 : 6);
+ 
+     case BROWSER_APP_MENU_CHIP_PADDING:
+       if (touch_ui) {
+--- a/chrome/browser/ui/views/toolbar/toolbar_button.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_button.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
++#include "chrome/browser/ui/views/mori/mori_corners.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
+ #include "components/user_education/common/user_education_class_properties.h"
+ #include "third_party/skia/include/core/SkPath.h"
+@@ -88,7 +89,8 @@
+                                {bottom_right_radius, bottom_right_radius},
+                                {bottom_left_radius, bottom_left_radius}};
+ 
+-    return SkPath::RRect(
++    // Mori: Zen's superellipse corners, like Mori's other highlights.
++    return mori::SmoothRRectPath(
+         SkRRect::MakeRectRadii(gfx::RectToSkRect(rect), radii));
+   }
+ 
+@@ -165,8 +167,9 @@
+ }
+ 
+ int ToolbarButton::GetRoundedCornerRadius() const {
+-  return ChromeLayoutProvider::Get()->GetCornerRadiusMetric(
+-      views::Emphasis::kMaximum, GetTargetSize());
++  // Mori: rounded squares (Zen's 6px), never circles or capsules.
++  return std::min(6, ChromeLayoutProvider::Get()->GetCornerRadiusMetric(
++                         views::Emphasis::kMaximum, GetTargetSize()));
+ }
+ 
+ float ToolbarButton::GetCornerRadiusFor(ToolbarButton::Edge edge) const {
+--- a/chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.cc
+@@ -4,12 +4,15 @@
+ 
+ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
+ 
++#include <algorithm>
++
+ #include "base/functional/bind.h"
+ #include "chrome/browser/themes/theme_properties.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/color/chrome_color_provider_utils.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
++#include "chrome/browser/ui/views/mori/mori_corners.h"
+ #include "components/user_education/common/user_education_class_properties.h"
+ #include "third_party/skia/include/core/SkColor.h"
+ #include "third_party/skia/include/core/SkPath.h"
+@@ -40,10 +43,12 @@
+     gfx::Rect rect(view->size());
+     rect.Inset(GetToolbarInkDropInsets(view));
+ 
+-    const int radii = ChromeLayoutProvider::Get()->GetCornerRadiusMetric(
+-        views::Emphasis::kMaximum, rect.size());
++    // Mori: the same 6px rounded square as the other toolbar buttons.
++    const int radii =
++        std::min(6, ChromeLayoutProvider::Get()->GetCornerRadiusMetric(
++                        views::Emphasis::kMaximum, rect.size()));
+ 
+-    return SkPath::RRect(
++    return mori::SmoothRRectPath(
+         SkRRect::MakeRectXY(gfx::RectToSkRect(rect), radii, radii));
+   }
+ };
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -1814,7 +1814,13 @@
+       browser_->GetWindow() && (browser_->GetWindow()->IsMaximized() ||
+                                 browser_->GetWindow()->IsFullscreen());
+ 
+-  const int margin = is_maximized_or_fullscreen ? leading_interior_margin : 0;
++  // Mori: in the sidebar the buttons are not at the window's edge, so the
++  // Fitts margins would only widen the gaps between them.
++  const bool mori_sidebar_rows =
++      GetProperty(mori::kSidebarToolbarLeadingInsetKey) >= 0;
++  const int margin = is_maximized_or_fullscreen && !mori_sidebar_rows
++                         ? leading_interior_margin
++                         : 0;
+ 
+   if (features::IsWebUIBackForwardButtonEnabled()) {
+     if (toolbar_webview_) {
+@@ -1834,6 +1840,7 @@
+   }
+ 
+   GetAppMenuControl()->SetIsMaximizedOrFullscreen(
++      !mori_sidebar_rows &&
+       ShouldAppMenuApplyFittsLaw(is_maximized_or_fullscreen));
+ 
+   if (toolbar_divider_ && extensions_container_) {
+--- a/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
++++ b/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
+@@ -15,6 +15,7 @@
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/omnibox/omnibox_theme.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_util.h"
++#include "chrome/browser/ui/views/mori/mori_corners.h"
+ #include "chrome/browser/ui/views/location_bar/slide_and_crossfade_icon_label_bubble_layout_strategy.h"
+ #include "chrome/browser/ui/views/location_bar/standard_icon_label_bubble_layout_strategy.h"
+ #include "third_party/skia/include/core/SkPath.h"
+@@ -593,7 +594,10 @@
+   if (radii_.has_value()) {
+     return radii_.value();
+   }
+-  return gfx::RoundedCornersF(GetPreferredSize().height() / 2);
++  // Mori: address-field icons and chips are 6px rounded squares, like the
++  // toolbar's buttons, instead of circles and capsules.
++  return gfx::RoundedCornersF(
++      std::min(6.0f, GetPreferredSize().height() / 2.0f));
+ }
+ 
+ void IconLabelBubbleView::SetCornerRadii(const gfx::RoundedCornersF& radii) {
+@@ -804,7 +808,7 @@
+   }
+   highlight_bounds = GetMirroredRect(highlight_bounds);
+ 
+-  return SkPath::RRect(
++  return mori::SmoothRRectPath(
+       RoundedRectToSkRRect(highlight_bounds, GetCornerRadii()));
+ }
+ 
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -495,7 +495,8 @@
+     page_action_items = page_actions::GetActivePageActionItems(*browser_);
+   }
+ 
+-  static constexpr int kBetweenIconSpacing = 8;
++  // Mori: 24px page-action boxes 2px apart (Zen's URL bar spacing).
++  static constexpr int kBetweenIconSpacing = 2;
+   const page_actions::PageActionViewParams page_action_params{
+       .icon_size =
+           GetLayoutConstant(LayoutConstant::kLocationBarTrailingIconSize),
+@@ -529,7 +530,8 @@
+   // visible when the location entry has just been initialized.
+   Update(nullptr);
+ 
+-  hover_animation_.SetSlideDuration(base::Milliseconds(200));
++  // Mori: the same 150ms as the pill's hover actions (Zen's fade).
++  hover_animation_.SetSlideDuration(base::Milliseconds(150));
+ 
+   RegisterOmniboxActions(browser_);
+ 
+@@ -2235,7 +2237,18 @@
+          omnibox_popup_view_->IsPopupHandlerReady();
+ }
+ 
++void LocationBarView::SetMoriHover(std::optional<bool> is_hovering) {
++  mori_hover_driven_ = false;
++  if (is_hovering.has_value()) {
++    OnOmniboxHovered(*is_hovering);
++    mori_hover_driven_ = true;
++  }
++}
++
+ void LocationBarView::OnOmniboxHovered(bool is_hovering) {
++  if (mori_hover_driven_) {
++    return;
++  }
+   if (is_hovering) {
+     // Only show the hover animation when omnibox is in unfocused steady state.
+     if (!omnibox_view_->HasFocus()) {
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.h
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.h
+@@ -8,6 +8,7 @@
+ #include <stddef.h>
+ 
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+@@ -289,6 +290,11 @@
+   // |is_hovering| should be true when mouse is in omnibox; false when exited.
+   void OnOmniboxHovered(bool is_hovering);
+ 
++  // Mori: in the sidebar the toolbar controller decides whether the pill is
++  // hovered (its icons are toolbar siblings, so mouse events alone flicker
++  // the fill off over them). std::nullopt hands hover back to mouse events.
++  void SetMoriHover(std::optional<bool> is_hovering);
++
+   // LocationBar:
+   void SetPermissionPromptShowing(bool showing) override;
+   void UpdateFocusBehavior(bool toolbar_visible) override;
+@@ -625,6 +631,8 @@
+ 
+   // Animation to change whole location bar background color on hover.
+   gfx::SlideAnimation hover_animation_{this};
++  // Mori: set while the toolbar controller drives `hover_animation_`.
++  bool mori_hover_driven_ = false;
+ 
+   // Whether we're in popup mode (i.e. location bar is situated within a popup
+   // window). This value also controls whether the location bar is read-only.
+--- a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
++++ b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+@@ -64,6 +64,7 @@
+ #include "ui/base/ui_base_features.h"
+ #include "ui/views/interaction/element_tracker_views.h"
+ #include "ui/views/layout/animating_layout_manager.h"
++#include "ui/base/pointer/touch_ui_controller.h"
+ #include "ui/views/layout/flex_layout.h"
+ #include "ui/views/layout/flex_layout_types.h"
+ #include "ui/views/view_class_properties.h"
+@@ -183,6 +184,10 @@
+ 
+   // Add extensions button.
+   AddMainItem(extensions_button_);
++  // Mori: keep the menu button square; a taller pinned icon beside it must
++  // not stretch it (and its hover) into a capsule.
++  extensions_button_->SetProperty(views::kCrossAxisAlignmentKey,
++                                  views::LayoutAlignment::kCenter);
+ 
+   // Create request access button.
+   if (base::FeatureList::IsEnabled(
+@@ -710,6 +715,12 @@
+ }
+ 
+ gfx::Size ExtensionsToolbarDesktop::GetToolbarActionSize() {
++  // Mori: extension icons sit in the address pill, in the same 24px boxes
++  // as its page actions (16px icon, 4px padding).
++  if (const ui::TouchUiController* touch = ui::TouchUiController::Get();
++      !touch || !touch->touch_ui()) {
++    return gfx::Size(24, 24);
++  }
+   constexpr gfx::Size kDefaultSize(28, 28);
+   BrowserView* const browser_view =
+       BrowserView::GetBrowserViewForBrowser(browser_);
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
+@@ -61,6 +61,7 @@
+ #include "chrome/browser/ui/views/location_bar/icon_label_bubble_view.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+ #include "chrome/browser/ui/views/mori/mori_command_bar.h"
++#include "ui/base/cursor/cursor.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_placeholder_util.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_closer.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
+@@ -1465,6 +1466,15 @@
+   }
+ }
+ 
++ui::Cursor OmniboxViewViews::GetCursor(const ui::MouseEvent& event) {
++  // Mori: a click opens the command bar rather than placing a caret.
++  if (!HasFocus() && location_bar_view_ &&
++      mori::OpensCommandBarFromAddressField(location_bar_view_->browser())) {
++    return ui::Cursor();
++  }
++  return views::Textfield::GetCursor(event);
++}
++
+ bool OmniboxViewViews::SupportsDrag() const {
+   // In Full WebUI mode, mouse drags on the steady-state Omnibox are intended to
+   // perform text selection rather than initiating an OS-level Drag-and-Drop of
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.h
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.h
+@@ -185,6 +185,7 @@
+   gfx::Size GetMinimumSize() const override;
+   bool SupportsDrag() const override;
+   bool OnMousePressed(const ui::MouseEvent& event) override;
++  ui::Cursor GetCursor(const ui::MouseEvent& event) override;
+   bool OnMouseDragged(const ui::MouseEvent& event) override;
+   void OnMouseReleased(const ui::MouseEvent& event) override;
+   void OnMouseCaptureLost() override;
