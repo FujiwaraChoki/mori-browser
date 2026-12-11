@@ -1,6 +1,6 @@
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
-@@ -2099,12 +2099,9 @@
+@@ -2102,12 +2102,9 @@
      // Failed to load profile, show Profile Picker instead.
      return;
    }

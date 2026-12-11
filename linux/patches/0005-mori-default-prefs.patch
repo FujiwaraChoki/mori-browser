@@ -12,7 +12,7 @@
    registry->RegisterBooleanPref(prefs::kVerticalTabsCollapsedState, false);
 --- a/components/bookmarks/browser/bookmark_utils.cc
 +++ b/components/bookmarks/browser/bookmark_utils.cc
-@@ -451,7 +451,8 @@
+@@ -449,7 +449,8 @@
  
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterBooleanPref(
@@ -24,7 +24,7 @@
    // `kShowBookmarkBar` set to false.
 --- a/components/search_engines/template_url_prepopulate_data.cc
 +++ b/components/search_engines/template_url_prepopulate_data.cc
-@@ -317,8 +317,10 @@
+@@ -354,8 +354,10 @@
      PrefService& prefs,
      const std::vector<raw_ptr<const PrepopulatedEngine>>&
          regional_prepopulated_engines) {
@@ -65,7 +65,7 @@
  bool ChromeLocationBarModelDelegate::ShouldDisplayURL() const {
    // Note: The order here is important.
    // - The WebUI test must come before the extension scheme test because there
-@@ -316,5 +323,6 @@
+@@ -311,5 +318,6 @@
  // static
  void ChromeLocationBarModelDelegate::RegisterProfilePrefs(
      user_prefs::PrefRegistrySyncable* registry) {
@@ -86,7 +86,7 @@
    net::CertStatus GetCertStatus() const override;
 --- a/chrome/browser/profiles/profile.cc
 +++ b/chrome/browser/profiles/profile.cc
-@@ -329,7 +329,8 @@
+@@ -332,7 +332,8 @@
  void Profile::RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterBooleanPref(
        prefs::kSearchSuggestEnabled,

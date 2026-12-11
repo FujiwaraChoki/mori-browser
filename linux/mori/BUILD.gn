@@ -61,6 +61,8 @@ source_set("mori") {
     "mori_picture_in_picture.cc",
     "mori_picture_in_picture.h",
     "mori_picture_in_picture_script.h",
+    "mori_resize_area.cc",
+    "mori_resize_area.h",
     "mori_session.cc",
     "mori_session.h",
     "mori_settings.cc",
@@ -94,10 +96,8 @@ source_set("mori") {
     sources += [ "mori_window_events_mac.mm" ]
   }
 
-  # Like Chromium's own split targets: chrome/browser and chrome/browser/ui are
-  # one circularly dependent unit, and this group carries their generated
-  # headers (resources, strings, mojo bindings, features).
-  public_deps = [ "//chrome/browser:browser_public_dependencies" ]
+  # Direct dependencies for generated headers (resources, strings, mojo
+  # bindings, features) and core Chromium interfaces used by Mori's UI.
   deps = [
     "//base",
     "//chrome/app:branded_strings",
@@ -106,20 +106,43 @@ source_set("mori") {
     "//chrome/app/theme:chrome_unscaled_resources",
     "//chrome/app/theme:theme_resources",
     "//chrome/app/vector_icons",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/resource_coordinator:mojo_bindings",
+    "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/color:color_headers",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/views/frame:browser_view_header",
+    "//chrome/browser/web_applications/mojom:mojom_web_apps_enum",
+    "//chrome/common",
     "//components/base32",
     "//components/bookmarks/browser",
+    "//components/favicon/content",
+    "//components/favicon/core",
+    "//components/history/core/browser",
+    "//components/omnibox/browser",
     "//components/os_crypt/async/browser",
     "//components/os_crypt/async/common",
+    "//components/prefs",
+    "//components/search_engines",
+    "//components/sessions",
+    "//components/tab_groups",
+    "//components/tabs:public",
     "//components/vector_icons",
+    "//content/public/browser",
     "//crypto",
+    "//extensions/browser",
+    "//extensions/common",
     "//net",
     "//services/network/public/cpp",
+    "//services/network/public/mojom",
     "//skia",
+    "//ui/accessibility:ax_enums_mojo",
     "//ui/base",
     "//ui/color",
     "//ui/compositor",
     "//ui/gfx",
+    "//ui/native_theme",
     "//ui/views",
     "//ui/views/controls/webview",
     "//url",

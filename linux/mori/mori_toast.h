@@ -7,11 +7,15 @@
 
 #include <string>
 
+#include "base/functional/callback.h"
+
 class BrowserWindowInterface;
 
 namespace mori {
 
-void ShowToast(BrowserWindowInterface* browser, const std::u16string& text);
+void ShowToast(BrowserWindowInterface* browser,
+               const std::u16string& text,
+               base::OnceClosure undo = {});
 
 }  // namespace mori
 

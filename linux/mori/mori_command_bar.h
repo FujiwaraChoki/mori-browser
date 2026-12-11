@@ -13,6 +13,7 @@ enum class CommandBarMode {
   kNewTab,
   // Ctrl+L: starts with the current URL; the result replaces the page.
   kCurrentTab,
+  kSpaces,
 };
 
 // Shows the command bar in `browser`'s window. Returns false when the window

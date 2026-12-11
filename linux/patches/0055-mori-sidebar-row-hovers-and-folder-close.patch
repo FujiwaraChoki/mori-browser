@@ -56,7 +56,7 @@
  
 --- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
 +++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
-@@ -23,6 +23,9 @@
+@@ -21,6 +21,9 @@
  #include "third_party/skia/include/core/SkRRect.h"
  #include "ui/base/theme_provider.h"
  #include "ui/gfx/canvas.h"
@@ -66,7 +66,7 @@
  #include "ui/gfx/geometry/skia_conversions.h"
  #include "ui/gfx/scoped_canvas.h"
  #include "ui/views/view_utils.h"
-@@ -215,6 +218,23 @@
+@@ -213,6 +216,23 @@
    const bool frame_active = delegate_->GetView()->GetWidget()
                                  ? delegate_->GetView()->GetWidget()->ShouldPaintAsActive()
                                  : true;
@@ -92,7 +92,7 @@
    if (delegate_->IsHovering()) {
 --- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
-@@ -718,7 +718,25 @@
+@@ -896,7 +896,25 @@
          const bool opening_sidebar_row =
              animation_axis_ == AnimationAxis::kVertical &&
              !start_it->second.visible && target_it->second.visible;
@@ -119,13 +119,12 @@
            // Mori: reveal a full-height row with a short slide and fade. Growing
            // from zero height repeatedly relayouts the favicon, title and close
            // button into a cramped row, making folder opening look crushed.
-@@ -747,7 +765,8 @@
+@@ -925,7 +943,7 @@
          // In the case layouts are updated mid-animation, ensure any previously
          // added views that are now treated as moved views are snapped to being
          // opaque.
--        if (!opening_sidebar_row && child_view->layer() &&
-+        if (!opening_sidebar_row && !closing_sidebar_row &&
-+            child_view->layer() &&
-             (child_view->layer()->opacity() != 1.0f)) {
-           child_view->layer()->SetOpacity(1.0f);
-           // Mori: and back to full size.
+-        if (!opening_sidebar_row) {
++        if (!opening_sidebar_row && !closing_sidebar_row) {
+           if (ui::Layer* const layer = GetLayoutAnimationLayer(child_view);
+               layer && layer->opacity() != 1.0f) {
+             layer->SetOpacity(1.0f);

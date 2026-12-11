@@ -18,16 +18,29 @@ struct VectorIcon;
 
 namespace mori {
 
+// How a command answered the query, best first.
+enum class CommandMatch {
+  // The query is the command's whole title, or one of its exact phrases.
+  kExact,
+  // Every word of the query starts a word of the title.
+  kTitle,
+  // Some query word only starts one of the command's keywords.
+  kKeyword,
+};
+
 struct CommandItem {
   std::u16string title;
   const gfx::VectorIcon* icon = nullptr;
   // Its keyboard shortcut, shown at the end of the row ("Ctrl+S").
   std::u16string shortcut;
   base::RepeatingClosure run;
+  CommandMatch match = CommandMatch::kKeyword;
 };
 
-// Commands matching `query` right now, best first, at most `limit`. Every
-// word of the query has to start a word of the command's title or keywords.
+// Each query word must appear in order, with gaps allowed between letters.
+bool FuzzyMatch(std::u16string_view text, std::u16string_view query);
+
+// Commands matching the query, best first. An explicit > allows fuzzy matches.
 std::vector<CommandItem> MatchCommands(BrowserWindowInterface* browser,
                                        std::u16string_view query,
                                        size_t limit);

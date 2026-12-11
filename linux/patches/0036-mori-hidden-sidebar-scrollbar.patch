@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
-@@ -572,6 +572,9 @@
+@@ -816,6 +816,9 @@
      scroll_view->SetVerticalScrollBar(
          std::make_unique<VerticalTabStripScrollBar>(
              collection_node_->GetController()->GetStateController()));
@@ -10,7 +10,7 @@
    } else {
      scroll_view->SetHorizontalScrollBarMode(
          views::ScrollView::ScrollBarMode::kHiddenButEnabled);
-@@ -740,8 +743,9 @@
+@@ -1024,8 +1027,9 @@
    scroll_view->RegisterPostLayoutCallback(base::DoNothing());
    if (orientation_ == TabStripOrientation::kVertical) {
      scroll_view->SetDrawOverflowIndicator(true);

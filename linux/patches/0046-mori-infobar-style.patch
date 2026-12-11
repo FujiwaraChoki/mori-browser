@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -181,6 +181,7 @@
+@@ -184,6 +184,7 @@
  #include "chrome/browser/ui/views/frame/shadow_overlay_view.h"
  #include "chrome/browser/ui/views/frame/tab_modal_dialog_host.h"
  #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
@@ -8,7 +8,7 @@
  #include "chrome/browser/ui/views/frame/top_container_view.h"
  #include "chrome/browser/ui/views/frame/top_controls_slide_controller.h"
  #include "chrome/browser/ui/views/frame/vertical_tab_strip_background_blur_backdrop.h"
-@@ -967,6 +968,13 @@
+@@ -976,6 +977,13 @@
    // needs to come after toolbar in focus order (see EnsureFocusOrder()).
    infobar_container_ =
        AddChildView(std::make_unique<InfoBarContainerView>(this));
@@ -24,7 +24,7 @@
    // contents-height side panel when the toolbar-height side panel is visible.
 --- a/chrome/browser/ui/views/infobars/infobar_view.cc
 +++ b/chrome/browser/ui/views/infobars/infobar_view.cc
-@@ -101,6 +101,8 @@
+@@ -107,6 +107,8 @@
    // animation.
    SetPaintToLayer();
    layer()->SetMasksToBounds(true);
@@ -33,7 +33,7 @@
  
    SetBackground(views::CreateSolidBackground(kColorInfoBarBackground));
  
-@@ -281,8 +283,12 @@
+@@ -287,8 +289,12 @@
  
    // Set dark mode status so that it can be used to set a different icon image
    // that is more suitable for a dark background.
@@ -50,7 +50,7 @@
    }
 --- a/chrome/browser/ui/views/infobars/infobar_container_view.cc
 +++ b/chrome/browser/ui/views/infobars/infobar_container_view.cc
-@@ -89,6 +89,9 @@
+@@ -106,6 +106,9 @@
    SetID(VIEW_ID_INFO_BAR_CONTAINER);
    SetProperty(views::kElementIdentifierKey, kInfoBarContainerElementId);
    content_shadow_ = AddChildView(std::make_unique<ContentShadow>());
@@ -62,7 +62,7 @@
    SetBackground(
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-@@ -1281,6 +1281,12 @@
+@@ -1291,6 +1291,12 @@
            gfx::Rect(params.visual_client_area.x(),
                      params.visual_client_area.y() + additional_offset,
                      params.visual_client_area.width(), infobar_height);

@@ -6,13 +6,13 @@
  
 +#include "chrome/browser/ui/views/mori/mori_folders.h"
 +
- #include "chrome/browser/ui/layout_constants.h"
- #include "chrome/browser/ui/tabs/tab_style.h"
- #include "chrome/browser/ui/views/tabs/common/dragged_tabs_container.h"
-@@ -109,6 +111,11 @@
-   node_destroyed_subscription_ = collection_node_->RegisterWillDestroyCallback(
-       base::BindOnce(&UnpinnedTabContainerView::ResetCollectionNode,
-                      base::Unretained(this)));
+ #include <optional>
+ #include <vector>
+ 
+@@ -210,6 +212,11 @@
+                       base::BindRepeating(
+                           &UnpinnedTabContainerView::OnFocusAnimationUpdated,
+                           base::Unretained(this)));
 +
 +  // Mori: folder headers among the tabs (mori_folders.h).
 +  if (collection_node->orientation() == TabStripOrientation::kVertical) {
@@ -23,13 +23,13 @@
  UnpinnedTabContainerView::~UnpinnedTabContainerView() = default;
 --- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
 +++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h
-@@ -65,6 +65,9 @@
-   void SetAvailableSpace(views::SizeBound space) { available_space_ = space; }
-   views::SizeBound available_space() const { return available_space_; }
+@@ -96,6 +96,9 @@
+   base::CallbackListSubscription RegisterLeadingEdgePaintScheduledCallback(
+       base::RepeatingClosure callback);
  
 +  // Mori: the folder headers (mori_folders.h) read the list's rows.
 +  const TabCollectionNode* collection_node() const { return collection_node_; }
 +
-  private:
-   // DraggedTabsContainer:
-   views::ScrollView* GetScrollViewForContainer() const override;
+  protected:
+   // views::View:
+   void OnDidSchedulePaint(const gfx::Rect& rect) override;

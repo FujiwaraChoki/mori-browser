@@ -1,0 +1,61 @@
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -917,6 +917,7 @@
+   const bool mori_content_card =
+       layout_data_->tab_strip_type == TabStripType::kVertical &&
+       !is_fullscreen(layout_data_->window_state);
++  const int mori_margin = mori::ContentMargin(views().browser_view->width());
+   const bool mori_sidebar_toolbar = layout_data_->mori_sidebar_toolbar;
+   const bool mori_sidebar_hidden = layout_data_->mori_sidebar_hidden;
+   const bool mori_sidebar_peek = layout_data_->mori_sidebar_peek;
+@@ -1294,8 +1295,8 @@
+       // Mori: line the bar up with the page card below it.
+       if (mori_content_card) {
+         infobar_bounds.Inset(gfx::Insets::TLBR(
+-            0, mori_sidebar_hidden ? mori::kContentCardMargin : 0, 0,
+-            mori::kContentCardMargin));
++            0, mori_sidebar_hidden ? mori_margin : 0, 0,
++            mori_margin));
+       }
+       params.SetTop(params.visual_client_area.y() + infobar_height);
+     }
+@@ -1371,7 +1372,7 @@
+                            params.visual_client_area.height());
+   if (mori_content_card) {
+     int top = mori_sidebar_toolbar || mori_sidebar_hidden
+-                  ? mori::kContentCardMargin
++                  ? mori_margin
+                   : 0;
+     // Mori: window buttons at the top right (Windows) sit in a strip above
+     // the page, as in Zen, which also drags the window. (On macOS they're
+@@ -1382,17 +1383,17 @@
+                                   .height()));
+     }
+     content_bounds.Inset(gfx::Insets::TLBR(
+-        top, mori_sidebar_hidden ? mori::kContentCardMargin : 0,
+-        mori::kContentCardMargin, mori::kContentCardMargin));
++        top, mori_sidebar_hidden ? mori_margin : 0,
++        mori_margin, mori_margin));
+   }
+   // Mori: the assistant docks beside the page as a card of its own.
+   if (views::View* assistant =
+           mori::GetVisibleAssistantPanel(views().browser_view)) {
+     content_bounds.set_width(std::max(
+         0, content_bounds.width() - mori::kAssistantPanelWidth -
+-               mori::kContentCardMargin));
++               mori_margin));
+     layout.AddChild(assistant,
+-                    gfx::Rect(content_bounds.right() + mori::kContentCardMargin,
++                    gfx::Rect(content_bounds.right() + mori_margin,
+                               content_bounds.y(), mori::kAssistantPanelWidth,
+                               content_bounds.height()));
+   }
+@@ -1759,7 +1760,7 @@
+         // Mori: the page is an inset, rounded card beside the sidebar.
+         layout_data_->tab_strip_type == TabStripType::kVertical &&
+                 !is_fullscreen(layout_data_->window_state)
+-            ? gfx::RoundedCornersF(mori::kContentCardRadius)
++            ? gfx::RoundedCornersF(mori::ContentRadius(views().browser_view->width()))
+             : gfx::RoundedCornersF());
+   }
+ 

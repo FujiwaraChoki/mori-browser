@@ -46,7 +46,7 @@
  #include <algorithm>
  #include <cmath>
  #include <memory>
-@@ -1131,6 +1134,10 @@
+@@ -1139,6 +1142,10 @@
  }
  
  void AppMenuModel::ExecuteCommand(int command_id, int event_flags) {
@@ -57,7 +57,7 @@
    GlobalError* error =
        GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
            ->GetGlobalErrorByMenuItemCommandID(command_id);
-@@ -1899,6 +1906,9 @@
+@@ -1918,6 +1925,9 @@
  }
  
  bool AppMenuModel::IsCommandIdEnabled(int command_id) const {
@@ -67,17 +67,17 @@
    GlobalError* error =
        GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
            ->GetGlobalErrorByMenuItemCommandID(command_id);
-@@ -1971,6 +1981,10 @@
+@@ -1992,6 +2002,10 @@
    // Build (and, by extension, Init) should only be called once.
-   DCHECK_EQ(0u, GetItemCount());
+   CHECK_EQ(0u, GetItemCount(), base::NotFatalUntil::M162);
  
 +  // Mori: Mori 3's "..." menu.
 +  mori::BuildAppMenu(this, browser_);
 +  return;
 +
+   bool has_scheduled_restart_item = false;
    if (app_menu_icon_controller_ &&
        app_menu_icon_controller_->GetTypeAndSeverity().type ==
-           AppMenuIconController::IconType::kUpgradeNotification) {
 --- a/ui/base/accelerators/accelerator.cc
 +++ b/ui/base/accelerators/accelerator.cc
 @@ -365,15 +365,8 @@

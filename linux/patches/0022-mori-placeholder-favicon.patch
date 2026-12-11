@@ -14,7 +14,7 @@
  #include "base/hash/sha1.h"
  #include "build/build_config.h"
  #include "chrome/browser/favicon/favicon_service_factory.h"
-@@ -54,11 +61,34 @@
+@@ -55,11 +62,34 @@
  }
  
  // Gets the appropriate light or dark rasterized default favicon.

@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
-@@ -1491,7 +1491,10 @@
+@@ -1477,7 +1477,10 @@
        mori::OpensCommandBarFromAddressField(location_bar_view_->browser())) {
      mori::ShowCommandBar(location_bar_view_->browser(),
                           mori::CommandBarMode::kCurrentTab);
@@ -12,7 +12,7 @@
    }
  
    PermitExternalProtocolHandler();
-@@ -1638,6 +1641,9 @@
+@@ -1636,6 +1639,9 @@
  }
  
  bool OmniboxViewViews::OnMouseDragged(const ui::MouseEvent& event) {
@@ -22,7 +22,7 @@
    if (filter_drag_events_for_unelision_ &&
        !ExceededDragThreshold(event.root_location() -
                               GetLastClickRootLocation())) {
-@@ -1661,6 +1667,10 @@
+@@ -1659,6 +1665,10 @@
  }
  
  void OmniboxViewViews::OnMouseReleased(const ui::MouseEvent& event) {
@@ -33,7 +33,7 @@
    PermitExternalProtocolHandler();
  
    views::Textfield::OnMouseReleased(event);
-@@ -1750,6 +1760,7 @@
+@@ -1739,6 +1749,7 @@
  }
  
  void OmniboxViewViews::OnMouseCaptureLost() {
@@ -43,7 +43,7 @@
    // popup presenter is held open. If mouse capture is interrupted mid-drag
 --- a/chrome/browser/ui/views/omnibox/omnibox_view_views.h
 +++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.h
-@@ -469,6 +469,9 @@
+@@ -490,6 +490,9 @@
    // release, potentially presenting the popup, which we don't want to do if the
    // user made a selection via a click-drag gesture.
    bool select_all_on_mouse_release_ = false;

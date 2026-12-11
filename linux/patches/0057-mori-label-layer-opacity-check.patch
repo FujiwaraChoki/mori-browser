@@ -1,0 +1,16 @@
+--- a/ui/views/controls/label.cc
++++ b/ui/views/controls/label.cc
+@@ -1004,9 +1004,10 @@
+     }
+ 
+     if (view->layer()) {
+-      // If we aren't painted to an opaque background, we must paint to an
+-      // opaque layer.
+-      CHECK(view->layer()->fills_bounds_opaquely(), base::NotFatalUntil::M163);
++      // Mori: overlays, the sidebar toolbar, infobars, and animating rows paint
++      // custom smooth-corner surfaces in OnPaint() onto non-opaque layers
++      // without a views::Background, so keep this a DCHECK as in Chromium 157.
++      DCHECK(view->layer()->fills_bounds_opaquely());
+       break;
+     }
+   }

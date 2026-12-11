@@ -1,0 +1,40 @@
+--- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
++++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
+@@ -253,6 +253,27 @@
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
+         // BUILDFLAG(IS_CHROMEOS)
+ 
++#include "content/public/browser/web_contents.h"
++#include "content/public/browser/web_ui.h"
++#include "content/public/browser/web_ui_controller.h"
++#include "content/public/browser/web_ui_data_source.h"
++#include "content/public/browser/webui_config.h"
++
++namespace {
++// The controls are native Views, like Mori's new tab page. Give the tab
++// its own address, title and navigation history without any JS bindings.
++class MoriSettingsUI final : public content::WebUIController {
++ public:
++  explicit MoriSettingsUI(content::WebUI* ui) : WebUIController(ui) {
++    auto* source = content::WebUIDataSource::CreateAndAdd(
++        ui->GetWebContents()->GetBrowserContext(), "mori-settings");
++    source->SetResourcePathToResponse(
++        "", "<!doctype html><meta name=color-scheme content='light dark'>"
++            "<title>Mori Settings</title>");
++  }
++};
++}  // namespace
++
+ void RegisterChromeWebUIConfigs() {
+   // Don't add calls to `AddWebUIConfig()` for Ash-specific WebUIs here. Add
+   // them to `AshWebUIConfigManager::RegisterWebUIConfigs()` in
+@@ -271,6 +292,9 @@
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
+   auto& map = content::WebUIConfigMap::GetInstance();
++  map.AddWebUIConfig(
++      std::make_unique<content::DefaultWebUIConfig<MoriSettingsUI>>(
++          "chrome", "mori-settings"));
+   map.AddWebUIConfig(std::make_unique<AccessibilityUIConfig>());
+   map.AddWebUIConfig(std::make_unique<AutofillInternalsUIConfig>());
+   map.AddWebUIConfig(std::make_unique<BluetoothInternalsUIConfig>());

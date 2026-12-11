@@ -8,7 +8,7 @@
  
  #include <algorithm>
  #include <memory>
-@@ -2538,6 +2539,22 @@
+@@ -2610,6 +2611,22 @@
        absl::StrFormat("TabStrip.%s.TabDragPinnedness", GetTabStripMode()),
        pinnedness);
  
@@ -30,10 +30,10 @@
 +  }
    if (current_drag_target_ && current_drag_target_->CanDropTab()) {
      current_drag_target_->HandleTabDrop(*this);
-     OnContextStoppedDragging();
+     if (current_drag_target_) {
 --- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h
 +++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h
-@@ -82,6 +82,7 @@
+@@ -87,6 +87,7 @@
    void OnCollapseStateChanged(tabs::VerticalTabStripCollapseState state);
  
    const TabStripOrientation orientation_;
@@ -43,49 +43,56 @@
  
 --- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
-@@ -21,6 +21,7 @@
+@@ -17,6 +17,7 @@
+ #include "content/public/browser/navigation_controller.h"
  #include "ui/base/metadata/metadata_impl_macros.h"
  #include "ui/gfx/geometry/rect.h"
- #include "ui/views/controls/scroll_view.h"
 +#include "ui/views/controls/label.h"
- #include "ui/views/layout/delegating_layout_manager.h"
+ #include "ui/views/controls/scroll_view.h"
  #include "ui/views/layout/layout_types.h"
  #include "ui/views/layout/proposed_layout.h"
-@@ -70,6 +71,9 @@
+@@ -73,6 +74,9 @@
                       base::Unretained(this)));
  
    if (orientation_ == TabStripOrientation::kVertical) {
 +    auto hint = std::make_unique<views::Label>(u"Drop here to favorite");
 +    hint->SetCanProcessEventsWithinSubtree(false);
 +    empty_favorites_hint_ = AddChildView(std::move(hint));
-     if (auto* state_controller =
-             collection_node_->GetController()->GetStateController()) {
-       OnCollapseStateChanged(state_controller->GetCollapseState());
-@@ -93,7 +97,7 @@
- 
- gfx::Size PinnedTabContainerView::GetMinimumSize() const {
-   if (!collection_node_ || collection_node_->GetDirectChildren().empty()) {
+     auto* state_controller =
+         collection_node_->GetController()->GetStateController();
+     CHECK(state_controller);
+--- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view_vertical_layout.cc
+@@ -27,7 +27,8 @@
+     const views::View* host) const {
+   if (!PinnedTabContainerView().collection_node_ ||
+       PinnedTabContainerView().collection_node_->GetDirectChildren().empty()) {
 -    return gfx::Size();
-+    return empty_favorites_hint_ ? gfx::Size(0, 36) : gfx::Size();
++    return PinnedTabContainerView().empty_favorites_hint_ ? gfx::Size(0, 36)
++                                                          : gfx::Size();
    }
  
-   if (orientation_ == TabStripOrientation::kHorizontal) {
-@@ -385,8 +389,17 @@
+   // The minimum size should be enough to show a row and a half, if needed.
+@@ -62,8 +63,21 @@
    int y = 0;
    int children_on_row = children.size();
  
-+  if (empty_favorites_hint_) {
++  if (PinnedTabContainerView().empty_favorites_hint_) {
 +    const int width = size_bounds.width().is_bounded()
-+                          ? size_bounds.width().value() : 186;
-+    layouts.child_layouts.emplace_back(empty_favorites_hint_, children_on_row == 0,
-+                                       gfx::Rect(0, 0, width, 36));
++                          ? size_bounds.width().value()
++                          : 186;
++    layouts.child_layouts.emplace_back(
++        PinnedTabContainerView().empty_favorites_hint_, children_on_row == 0,
++        gfx::Rect(0, 0, width, 36));
 +  }
    if (children_on_row == 0) {
 -    layouts.host_size = gfx::Size(0, 0);
-+    layouts.host_size = empty_favorites_hint_
-+        ? gfx::Size(size_bounds.width().is_bounded()
-+                        ? size_bounds.width().value() : 186, 36)
-+        : gfx::Size();
++    layouts.host_size = PinnedTabContainerView().empty_favorites_hint_
++                            ? gfx::Size(size_bounds.width().is_bounded()
++                                            ? size_bounds.width().value()
++                                            : 186,
++                                        36)
++                            : gfx::Size();
      return layouts;
    }
  

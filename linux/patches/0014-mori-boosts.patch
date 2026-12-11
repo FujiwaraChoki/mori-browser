@@ -1,24 +1,36 @@
---- a/chrome/browser/ui/tab_helpers.cc
-+++ b/chrome/browser/ui/tab_helpers.cc
+--- a/chrome/browser/ui/tabs/tab_features.cc
++++ b/chrome/browser/ui/tabs/tab_features.cc
 @@ -4,6 +4,9 @@
  
- #include "chrome/browser/ui/tab_helpers.h"
+ #include "chrome/browser/ui/tabs/public/tab_features.h"
  
 +#include "chrome/browser/ui/views/mori/mori_boosts.h"
 +#include "chrome/browser/ui/views/mori/mori_web_store.h"
 +
- #include <cstdint>
+ #include <stdint.h>
+ 
  #include <memory>
- #include <optional>
-@@ -82,6 +85,11 @@
-   web_contents->SetUserData(&kTabContentsAttachedTabHelpersUserDataKey,
-                             std::make_unique<base::SupportsUserData::Data>());
+@@ -437,6 +440,11 @@
+ 
+   CreateSessionServiceTabHelper(tab.GetContents());
  
 +  // Mori: per-site boosts.
-+  mori::AttachBoosts(web_contents);
++  mori::AttachBoosts(tab.GetContents());
 +  // Mori: "Add to Mori" in the web store.
-+  mori::AttachWebStore(web_contents);
++  mori::AttachWebStore(tab.GetContents());
 +
-   // Create all the tab helpers.
+   zoom::ZoomController::CreateForWebContents(tab.GetContents());
  
-   // SessionTabHelper comes first because it sets up the tab ID, and other
+   infobars::ContentInfoBarManager::CreateForWebContents(tab.GetContents());
+@@ -1518,6 +1526,11 @@
+ 
+   CreateSessionServiceTabHelper(new_contents);
+ 
++  // Mori: per-site boosts.
++  mori::AttachBoosts(new_contents);
++  // Mori: "Add to Mori" in the web store.
++  mori::AttachWebStore(new_contents);
++
+   zoom::ZoomController::CreateForWebContents(new_contents);
+ 
+   infobars::ContentInfoBarManager::CreateForWebContents(new_contents);

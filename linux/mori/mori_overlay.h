@@ -34,8 +34,8 @@ void PlaceChildWidget(BrowserView* browser_view,
 
 class Overlay : public views::WidgetObserver {
  public:
-  // Page content and sheets share the browser compositor below floating chrome.
-  enum class Layer { kWindow, kPageContent, kPageSheet };
+  // Native pages share the browser compositor below floating chrome.
+  enum class Layer { kWindow, kPageContent };
 
   Overlay(BrowserView* browser_view,
           std::unique_ptr<views::View> contents,

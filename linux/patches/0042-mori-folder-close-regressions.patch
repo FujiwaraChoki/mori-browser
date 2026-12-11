@@ -6,9 +6,9 @@
  #include "chrome/browser/ui/browser_commands.h"
 +#include "chrome/browser/ui/views/mori/mori_folders.h"
  
- #include "base/path_service.h"
- #include "base/task/current_thread.h"
-@@ -825,6 +826,72 @@
+ #include <string>
+ #include <string_view>
+@@ -834,6 +835,72 @@
    }
  }
  

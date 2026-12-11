@@ -19,6 +19,7 @@
 #include "chrome/browser/ui/views/mori/mori_assistant.h"
 #include "chrome/browser/ui/views/mori/mori_boosts.h"
 #include "chrome/browser/ui/views/mori/mori_cheatsheet.h"
+#include "chrome/browser/ui/views/mori/mori_command_bar.h"
 #include "chrome/browser/ui/views/mori/mori_peek.h"
 #include "chrome/browser/ui/views/mori/mori_picture_in_picture.h"
 #include "chrome/browser/ui/views/mori/mori_folders.h"
@@ -136,6 +137,7 @@ constexpr AcceleratorMapping kMoriAccelerators[] = {
     // Arc: Boost this site (Chromium's bookmarks bar toggle otherwise).
     {ui::VKEY_B, kCtrl | kShift, kCommandBoostSite},
     {ui::VKEY_K, kCtrl | kShift, kCommandToggleAssistant},
+    {ui::VKEY_E, kCtrl | kShift, kCommandSpaces},
     {ui::VKEY_Q, kCtrl | kShift, kCommandQuit},
     // Places.
     {ui::VKEY_OEM_COMMA, kCtrl, IDC_OPTIONS},
@@ -229,6 +231,9 @@ void ExecuteMoriCommand(BrowserWindowInterface* browser, int command_id) {
       break;
     case kCommandQuit:
       QuitOnSecondPress(browser);
+      break;
+    case kCommandSpaces:
+      ShowCommandBar(browser, CommandBarMode::kSpaces);
       break;
     case kCommandNewFolder:
       NewFolder(browser);

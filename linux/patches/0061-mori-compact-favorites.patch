@@ -1,0 +1,23 @@
+--- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view_vertical_layout.cc
+@@ -63,16 +63,18 @@
+   int y = 0;
+   int children_on_row = children.size();
+ 
++  const bool show_hint = children_on_row == 0 &&
++      (!size_bounds.width().is_bounded() || size_bounds.width().value() >= 140);
+   if (PinnedTabContainerView().empty_favorites_hint_) {
+     const int width = size_bounds.width().is_bounded()
+                           ? size_bounds.width().value()
+                           : 186;
+     layouts.child_layouts.emplace_back(
+         PinnedTabContainerView().empty_favorites_hint_.get(),
+-        children_on_row == 0, gfx::Rect(0, 0, width, 36));
++        show_hint, gfx::Rect(0, 0, width, 36));
+   }
+   if (children_on_row == 0) {
+-    layouts.host_size = PinnedTabContainerView().empty_favorites_hint_
++    layouts.host_size = show_hint && PinnedTabContainerView().empty_favorites_hint_
+                             ? gfx::Size(size_bounds.width().is_bounded()
+                                             ? size_bounds.width().value()
+                                             : 186,

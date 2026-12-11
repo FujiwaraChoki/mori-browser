@@ -10,93 +10,6 @@
  // TODO(crbug.com/465833741): Replace constant with derived value based on
  // caption buttons.
  inline constexpr int kVerticalTabStripUncollapsedMinWidth = 126;
---- a/chrome/browser/ui/views/tabs/common/tab_group_view_layout.cc
-+++ b/chrome/browser/ui/views/tabs/common/tab_group_view_layout.cc
-@@ -25,7 +25,8 @@
- #include "ui/views/view_utils.h"
- 
- namespace {
--constexpr int kTabVerticalPadding = 2;
-+// Mori: 4px between sidebar rows, as in Mori 3.
-+constexpr int kTabVerticalPadding = 4;
- constexpr int kGroupLineWidth = 2;
- constexpr int kGroupLineCollapsedLeadingPadding = 6;
- constexpr int kGroupHeaderHeight = 26;
---- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_layout.cc
-+++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_layout.cc
-@@ -4,6 +4,8 @@
- 
- #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_layout.h"
- 
-+#include "chrome/browser/ui/views/mori/mori_folders.h"
-+
- #include <algorithm>
- #include <vector>
- 
-@@ -25,7 +27,8 @@
- #include "ui/views/view_utils.h"
- 
- namespace {
--constexpr int kTabVerticalPadding = 2;
-+// Mori: 4px between sidebar rows, as in Mori 3.
-+constexpr int kTabVerticalPadding = 4;
- }  // namespace
- 
- UnpinnedTabContainerViewLayout::UnpinnedTabContainerViewLayout(
-@@ -242,12 +245,35 @@
-   const int horizontal_padding =
-       GetLayoutConstant(LayoutConstant::kVerticalTabStripHorizontalPadding);
- 
--  for (auto* child : children) {
--    int x =
--        views::AsViewClass<TabGroupView>(child) &&
--                collapse_state != tabs::VerticalTabStripCollapseState::kExpanded
--            ? 0
--            : horizontal_padding;
-+  // Mori: a depth-first folder tree, then Add Tab, then ordinary tabs.
-+  std::vector<mori::FolderRow> rows;
-+  if (collapse_state == tabs::VerticalTabStripCollapseState::kExpanded) {
-+    rows = mori::GetFolderRows(tab_container_view,
-+                                tab_container_view->collection_node_);
-+  } else {
-+    for (auto* child : children) {
-+      rows.push_back({child, false, 0});
-+    }
-+  }
-+  for (const auto& row : rows) {
-+    auto* child = row.view.get();
-+    const int x = horizontal_padding + row.indent;
-+    if (row.hidden) {
-+      layouts.child_layouts.emplace_back(child, false, gfx::Rect());
-+      continue;
-+    }
-+    const bool is_tab_row = std::ranges::find(children, child) != children.end();
-+    if (!is_tab_row) {
-+      const int available_width = size_bounds.width().is_bounded()
-+          ? std::max(0, size_bounds.width().value() - x - horizontal_padding)
-+          : child->GetPreferredSize(size_bounds).width();
-+      gfx::Rect bounds(x, height, available_width,
-+                        child->GetHeightForWidth(available_width));
-+      layouts.child_layouts.emplace_back(child, true, bounds);
-+      height += bounds.height() + kTabVerticalPadding;
-+      width = std::max(width, bounds.right());
-+      continue;
-+    }
-     views::SizeBound child_height_bound = size_bounds.height();
-     // In focused mode, pass the scroll viewport height constraint to the child
-     // focused group if the incoming size bounds height is unbounded, so that
-@@ -289,6 +315,11 @@
-     width = std::max(width, bounds.width() + bounds.x());
-   }
- 
-+  for (views::View* header :
-+       mori::GetUnplacedFolderHeaders(tab_container_view, rows)) {
-+    layouts.child_layouts.emplace_back(header, false, gfx::Rect());
-+  }
-+
-   if (height > 0) {
-     height -= kTabVerticalPadding;
-   }
 --- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
 @@ -191,7 +191,8 @@
@@ -144,15 +57,15 @@
  BEGIN_METADATA(VerticalTabStripBottomContainer)
 --- a/chrome/browser/ui/views/bookmarks/bookmark_page_action_controller.cc
 +++ b/chrome/browser/ui/views/bookmarks/bookmark_page_action_controller.cc
-@@ -90,6 +90,7 @@
-     content::WebContents* web_contents,
-     bool starred) {
-   SetStarred(starred);
+@@ -68,6 +68,7 @@
+     bool starred,
+     bool is_bookmark_added_or_removed) {
+   SetStarred(starred, /*should_animate=*/is_bookmark_added_or_removed);
 +  UpdatePageActionVisibility();
  }
  
  void BookmarkPageActionController::ObserveBookmarkTabHelper(
-@@ -131,8 +132,12 @@
+@@ -109,8 +110,12 @@
  
  bool BookmarkPageActionController::ShouldShowPageAction() const {
    const auto& url = tab().GetContents()->GetLastCommittedURL();
@@ -165,7 +78,7 @@
 +         !IsNTPUrl(url) && bookmark_helper && bookmark_helper->is_starred();
  }
  
- void BookmarkPageActionController::SetStarred(bool starred) {
+ void BookmarkPageActionController::SetStarred(bool starred,
 --- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
 +++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
 @@ -4,6 +4,9 @@
@@ -178,7 +91,7 @@
  #include <optional>
  #include <string>
  
-@@ -64,8 +67,9 @@
+@@ -62,8 +65,9 @@
            ? corner_radius * scale
            : corner_radius;
  
@@ -190,7 +103,7 @@
  }
  
  std::optional<SkPath> VerticalTabStyleViews::GetChildClipPath(
-@@ -152,12 +156,23 @@
+@@ -150,12 +154,23 @@
  
    if (ShouldPaintTabBackgroundColor(selection_state, fill_id.has_value(),
                                      hovered)) {
@@ -220,7 +133,7 @@
    }
  
    if (fill_id.has_value()) {
-@@ -197,6 +212,16 @@
+@@ -195,6 +210,16 @@
  SkColor VerticalTabStyleViews::GetCurrentTabBackgroundColor(
      TabStyle::TabSelectionState selection_state) const {
    const bool frame_glass = delegate_->IsGlassFrame();
@@ -237,3 +150,96 @@
    return tab_style()->GetCurrentTabBackgroundColor(
        selection_state, delegate_->IsHoverAnimationActive(),
        delegate_->GetHoverAnimationValue(),
+--- a/chrome/browser/ui/views/tabs/common/tab_group_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_group_view_vertical_layout.cc
+@@ -19,7 +19,8 @@
+ #include "ui/views/view.h"
+ 
+ namespace {
+-constexpr int kTabVerticalPadding = 2;
++// Mori: 4px between sidebar rows, as in Mori 3.
++constexpr int kTabVerticalPadding = 4;
+ constexpr int kGroupLineWidth = 2;
+ constexpr int kGroupLineCollapsedLeadingPadding = 6;
+ constexpr int kGroupHeaderHeight = 26;
+--- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
+@@ -4,8 +4,11 @@
+ 
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.h"
+ 
++#include "chrome/browser/ui/views/mori/mori_folders.h"
++
+ #include <algorithm>
+ #include <optional>
++#include <vector>
+ 
+ #include "base/numerics/safe_conversions.h"
+ #include "chrome/browser/ui/layout_constants.h"
+@@ -21,7 +24,8 @@
+ #include "ui/views/view_utils.h"
+ 
+ namespace {
+-constexpr int kTabVerticalPadding = 2;
++// Mori: 4px between sidebar rows, as in Mori 3.
++constexpr int kTabVerticalPadding = 4;
+ }  // namespace
+ 
+ UnpinnedTabContainerViewVerticalLayout::
+@@ -81,12 +85,38 @@
+   const int horizontal_padding =
+       GetLayoutConstant(LayoutConstant::kVerticalTabStripHorizontalPadding);
+ 
+-  for (auto* child : children) {
+-    int x =
+-        views::AsViewClass<TabGroupView>(child) &&
+-                collapse_state != tabs::VerticalTabStripCollapseState::kExpanded
+-            ? 0
+-            : horizontal_padding;
++  // Mori: a depth-first folder tree, then Add Tab, then ordinary tabs.
++  std::vector<mori::FolderRow> rows;
++  if (collapse_state == tabs::VerticalTabStripCollapseState::kExpanded) {
++    rows = mori::GetFolderRows(&UnpinnedTabContainerView(),
++                               UnpinnedTabContainerView().collection_node_);
++  } else {
++    for (auto* child : children) {
++      rows.push_back({child, false, 0});
++    }
++  }
++  for (const auto& row : rows) {
++    auto* child = row.view.get();
++    const int x = horizontal_padding + row.indent;
++    if (row.hidden) {
++      layouts.child_layouts.emplace_back(child, false, gfx::Rect());
++      continue;
++    }
++    const bool is_tab_row =
++        std::ranges::find(children, child) != children.end();
++    if (!is_tab_row) {
++      const int available_width =
++          size_bounds.width().is_bounded()
++              ? std::max(0,
++                         size_bounds.width().value() - x - horizontal_padding)
++              : child->GetPreferredSize(size_bounds).width();
++      gfx::Rect bounds(x, height, available_width,
++                       child->GetHeightForWidth(available_width));
++      layouts.child_layouts.emplace_back(child, true, bounds);
++      height += bounds.height() + kTabVerticalPadding;
++      width = std::max(width, bounds.right());
++      continue;
++    }
+     views::SizeBound child_height_bound = size_bounds.height();
+     // In focused mode, pass the scroll viewport height constraint to the child
+     // focused group if the incoming size bounds height is unbounded, so that
+@@ -129,6 +159,11 @@
+     width = std::max(width, bounds.width() + bounds.x());
+   }
+ 
++  for (views::View* header :
++       mori::GetUnplacedFolderHeaders(&UnpinnedTabContainerView(), rows)) {
++    layouts.child_layouts.emplace_back(header, false, gfx::Rect());
++  }
++
+   if (height > 0) {
+     height -= kTabVerticalPadding;
+   }

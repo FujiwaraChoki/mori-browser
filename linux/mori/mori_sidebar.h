@@ -13,6 +13,10 @@ class View;
 
 namespace mori {
 
+enum class SidebarMode { kExpanded, kCompact, kHidden };
+SidebarMode GetSidebarMode(BrowserWindowInterface* browser);
+void SetSidebarMode(BrowserWindowInterface* browser, SidebarMode mode);
+
 // Hides or shows the sidebar of `browser`'s window.
 void ToggleSidebarHidden(BrowserWindowInterface* browser);
 

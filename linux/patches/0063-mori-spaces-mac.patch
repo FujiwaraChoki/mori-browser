@@ -1,0 +1,10 @@
+--- a/chrome/browser/global_keyboard_shortcuts_mac.mm
++++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
+@@ -131,6 +131,7 @@
+       {true,  true,  false, false, kVK_ANSI_X,            IDC_SHARING_HUB_SCREENSHOT},
+       {true,  true,  false, false, kVK_ANSI_B,            mori::kCommandBoostSite},
+       {true,  true,  false, false, kVK_ANSI_K,            mori::kCommandToggleAssistant},
++      {true,  true,  false, false, kVK_ANSI_E,            mori::kCommandSpaces},
+ 
+       {true,  true,  false, false, kVK_ANSI_RightBracket, IDC_SELECT_NEXT_TAB},
+       {true,  true,  false, false, kVK_ANSI_LeftBracket,  IDC_SELECT_PREVIOUS_TAB},

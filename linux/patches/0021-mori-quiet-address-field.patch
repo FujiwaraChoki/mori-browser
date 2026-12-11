@@ -14,7 +14,7 @@
  void CookieControlsPageActionController::UpdateIconVisibility() {
 --- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
-@@ -60,6 +60,7 @@
+@@ -61,6 +61,7 @@
  #include "chrome/browser/ui/views/frame/contents_web_view.h"
  #include "chrome/browser/ui/views/location_bar/icon_label_bubble_view.h"
  #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
@@ -22,7 +22,7 @@
  #include "chrome/browser/ui/views/omnibox/omnibox_placeholder_util.h"
  #include "chrome/browser/ui/views/omnibox/omnibox_popup_closer.h"
  #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
-@@ -284,7 +285,12 @@
+@@ -244,7 +245,12 @@
  void OmniboxViewViews::Init() {
    set_controller(this);
    SetTextInputType(GetPreferredTextInputType());
@@ -36,9 +36,9 @@
    GetRenderText()->set_symmetric_selection_visual_bounds(true);
    InstallPlaceholderText();
    scoped_template_url_service_observation_.Observe(
-@@ -438,6 +444,12 @@
+@@ -398,6 +404,12 @@
    std::optional<std::u16string> maybe_a11y_placeholder_text;
-   omnibox::ComputePlaceholderText(location_bar_view_, placeholder_text,
+   omnibox::ComputePlaceholderText(*controller(), placeholder_text,
                                    maybe_a11y_placeholder_text);
 +  // Mori: Mori 3's placeholder; the command bar names the search engine.
 +  if (location_bar_view_ &&
@@ -49,7 +49,7 @@
    SetPlaceholderText(placeholder_text);
    const std::u16string a11y_text =
        maybe_a11y_placeholder_text.value_or(placeholder_text);
-@@ -1464,6 +1476,14 @@
+@@ -1450,6 +1462,14 @@
  }
  
  bool OmniboxViewViews::OnMousePressed(const ui::MouseEvent& event) {
@@ -64,7 +64,7 @@
    PermitExternalProtocolHandler();
  
    // Clear focus of buttons, but do not clear keyword mode.
-@@ -1736,6 +1756,17 @@
+@@ -1727,6 +1747,17 @@
  }
  
  void OmniboxViewViews::OnGestureEvent(ui::GestureEvent* event) {

@@ -22,7 +22,7 @@
    void MakeDeferredWindowClosesPending();
 --- a/chrome/browser/ui/browser_live_tab_context.cc
 +++ b/chrome/browser/ui/browser_live_tab_context.cc
-@@ -21,6 +21,8 @@
+@@ -22,6 +22,8 @@
  #include "chrome/browser/glic/glic_tab_restore_helper.h"
  #include "chrome/browser/performance_manager/public/background_tab_loading_policy.h"
  #include "chrome/browser/profiles/profile.h"
@@ -31,7 +31,7 @@
  #include "chrome/browser/sessions/session_service_utils.h"
  #include "chrome/browser/sessions/tab_restore_service_factory.h"
  #include "chrome/browser/tab_group_sync/tab_group_sync_service_factory.h"
-@@ -360,6 +362,14 @@
+@@ -371,6 +373,14 @@
      bool select,
      bool is_restoring_group_or_window,
      sessions::tab_restore::Type original_session_type) {
@@ -46,7 +46,7 @@
    tab_groups::TabGroupSyncService* tab_group_service =
        tab_groups::TabGroupSyncServiceFactory::GetForProfile(&profile_.get());
    CHECK(tab_group_service);
-@@ -467,6 +477,13 @@
+@@ -484,6 +494,13 @@
  
  sessions::LiveTab* BrowserLiveTabContext::ReplaceRestoredTab(
      const sessions::tab_restore::Tab& tab) {

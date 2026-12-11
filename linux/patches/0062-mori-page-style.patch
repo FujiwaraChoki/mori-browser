@@ -1,0 +1,20 @@
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -917,7 +917,7 @@
+   const bool mori_content_card =
+       layout_data_->tab_strip_type == TabStripType::kVertical &&
+       !is_fullscreen(layout_data_->window_state);
+-  const int mori_margin = mori::ContentMargin(views().browser_view->width());
++  const int mori_margin = mori::PageMargin(views().browser_view);
+   const bool mori_sidebar_toolbar = layout_data_->mori_sidebar_toolbar;
+   const bool mori_sidebar_hidden = layout_data_->mori_sidebar_hidden;
+   const bool mori_sidebar_peek = layout_data_->mori_sidebar_peek;
+@@ -1760,7 +1760,7 @@
+         // Mori: the page is an inset, rounded card beside the sidebar.
+         layout_data_->tab_strip_type == TabStripType::kVertical &&
+                 !is_fullscreen(layout_data_->window_state)
+-            ? gfx::RoundedCornersF(mori::ContentRadius(views().browser_view->width()))
++            ? gfx::RoundedCornersF(mori::PageRadius(views().browser_view))
+             : gfx::RoundedCornersF());
+   }
+ 

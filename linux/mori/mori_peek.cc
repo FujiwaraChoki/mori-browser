@@ -16,10 +16,10 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
-#include "chrome/browser/ui/tab_helpers.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/mori/mori_boosts.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_layout.h"
@@ -56,15 +56,6 @@
 #include "ui/views/event_monitor.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
-
-// Link Preview's name in tab_helpers.h, which lets a previewed page be
-// adopted as a tab-to-be. Peek is the same thing.
-class PreviewTab {
- public:
-  static void Adopt(content::WebContents* contents) {
-    TabHelpers::AttachTabHelpers(contents);
-  }
-};
 
 namespace mori {
 namespace {
@@ -145,11 +136,11 @@ class PeekView : public views::View,
         u"Close"));
     open_ = AddChildView(std::make_unique<ControlButton>(
         base::BindRepeating(&PeekView::Promote, base::Unretained(this),
-                            WindowOpenDisposition::NEW_FOREGROUND_TAB),
+                            WindowOpenDisposition::kNewForegroundTab),
         "maximize-2", u"Open as Tab"));
     split_ = AddChildView(std::make_unique<ControlButton>(
         base::BindRepeating(&PeekView::Promote, base::Unretained(this),
-                            WindowOpenDisposition::NEW_SPLIT_VIEW),
+                            WindowOpenDisposition::kNewSplitView),
         "columns-2", u"Open in Split View"));
     AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
     browser_view->browser()->GetTabStripModel()->AddObserver(this);
@@ -169,7 +160,7 @@ class PeekView : public views::View,
     content::WebContents::CreateParams params(
         browser_view_->browser()->GetProfile());
     contents_ = content::WebContents::Create(params);
-    PreviewTab::Adopt(contents_.get());
+    AttachBoosts(contents_.get());
     contents_->SetDelegate(this);
     web_view_->SetWebContents(contents_.get());
     content::NavigationController::LoadURLParams load(url);
@@ -264,8 +255,8 @@ class PeekView : public views::View,
       base::OnceCallback<void(content::NavigationHandle&)>
           navigation_handle_callback) override {
     // Links stay in Peek; new tabs and windows open in the browser.
-    if (params.disposition == WindowOpenDisposition::CURRENT_TAB ||
-        params.disposition == WindowOpenDisposition::NEW_PICTURE_IN_PICTURE) {
+    if (params.disposition == WindowOpenDisposition::kCurrentTab ||
+        params.disposition == WindowOpenDisposition::kNewPictureInPicture) {
       source->GetController().LoadURLWithParams(
           content::NavigationController::LoadURLParams(params));
       return source;
@@ -286,7 +277,7 @@ class PeekView : public views::View,
       bool user_gesture,
       bool* was_blocked) override {
     NavigateParams nav(browser_view_->browser(), std::move(new_contents));
-    nav.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+    nav.disposition = WindowOpenDisposition::kNewForegroundTab;
     Navigate(&nav);
     return nullptr;
   }
@@ -359,7 +350,7 @@ class PeekView : public views::View,
     BrowserWindowInterface* browser = browser_view_->browser();
     NavigateParams nav(browser, std::move(contents_));
     nav.disposition = disposition;
-    if (disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB) {
+    if (disposition == WindowOpenDisposition::kNewForegroundTab) {
       nav.tabstrip_index = IndexForNewTab(browser);
     }
     promoting_ = true;

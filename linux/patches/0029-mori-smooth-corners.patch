@@ -85,7 +85,7 @@
 @@ -43,7 +45,8 @@
    // A rounded rectangle must be supplied if using this default implementation.
    std::optional<gfx::RRectF> round_rect = GetRoundRect(view);
-   DCHECK(round_rect);
+   CHECK(round_rect, base::NotFatalUntil::M163);
 -  return SkPath::RRect(SkRRect{*round_rect});
 +  // Mori: Zen's smooth corners (mori_corners.h).
 +  return mori::SmoothRRectPath(SkRRect{*round_rect});
@@ -103,7 +103,7 @@
  #include <math.h>
  #include <stddef.h>
  
-@@ -1349,7 +1351,9 @@
+@@ -1416,7 +1418,9 @@
           SkIntToScalar(background_info.bottom_radius)},
      };
      background_rrect.setRectRadii(gfx::RectToSkRect(bounds), radii);
@@ -114,7 +114,7 @@
    }
    const auto& config = MenuConfig::instance();
    if (type_ == Type::kHighlighted || is_alerted_ ||
-@@ -1414,13 +1418,16 @@
+@@ -1476,13 +1480,16 @@
        // Draw a plain rect clipped to the background, so the highlight follows
        // the background's curve.
        gfx::ScopedCanvas scoped_canvas(canvas);
@@ -184,7 +184,7 @@
  }
  
  }  // namespace
-@@ -269,12 +272,13 @@
+@@ -269,18 +272,21 @@
        // the outline thickness on both sides of the FocusRing.
        paint.setStrokeWidth(halo_thickness_ + 2 * kOutlineThickness);
        paint.setColor(GetCascadingBackgroundColor(this));
@@ -200,7 +200,16 @@
  }
  
  SkRRect FocusRing::GetRingRoundRect() const {
-@@ -298,7 +302,23 @@
+   const SkPath path = GetPath();
+ 
+-  CHECK(IsPathUsable(path), base::NotFatalUntil::M163);
++  // Mori: smooth-corner highlight paths (mori_corners.h) are not SkRRects;
++  // handled below via the generator's round rect.
++  CHECK(!path.isEmpty(), base::NotFatalUntil::M163);
+   CHECK_EQ(GetFlipCanvasOnPaintForRTLUI(),
+            parent()->GetFlipCanvasOnPaintForRTLUI(), base::NotFatalUntil::M163);
+ 
+@@ -298,7 +304,23 @@
      return SkRRect::MakeOval(gfx::RectFToSkRect(rect));
    }
  

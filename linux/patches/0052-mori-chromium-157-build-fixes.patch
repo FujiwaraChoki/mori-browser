@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
-@@ -104,12 +104,6 @@
+@@ -169,12 +169,6 @@
    animation_.SetSlideDuration(
        gfx::Animation::RichAnimationDuration(base::Milliseconds(200)));
    animation_.SetTweenType(gfx::Tween::EASE_IN_OUT);
@@ -13,7 +13,7 @@
  }
  
  TabCollectionAnimatingLayoutManager::AnimationCoordinator::
-@@ -120,6 +114,12 @@
+@@ -185,6 +179,12 @@
    if (!std::ranges::contains(managers_, manager)) {
      managers_.push_back(manager);
    }
@@ -28,7 +28,7 @@
  void TabCollectionAnimatingLayoutManager::AnimationCoordinator::
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-@@ -1746,8 +1746,11 @@
+@@ -1756,8 +1756,11 @@
      views().multi_contents_view->SetBackgroundRadii(content_corners);
    } else {
      views().multi_contents_view->SetBackgroundRadii(

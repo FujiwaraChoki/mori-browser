@@ -1,6 +1,6 @@
 --- a/chrome/browser/browser_process_impl.cc
 +++ b/chrome/browser/browser_process_impl.cc
-@@ -253,6 +253,8 @@
+@@ -254,6 +254,8 @@
  
  #if BUILDFLAG(ENABLE_SESSION_SERVICE)
  #include "chrome/browser/sessions/exit_type_service.h"
@@ -8,8 +8,8 @@
 +#include "chrome/browser/sessions/session_service_factory.h"
  #endif
  
- #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
-@@ -896,6 +898,12 @@
+ #if !BUILDFLAG(IS_CHROMEOS)
+@@ -924,6 +926,12 @@
      if (exit_type_service) {
        exit_type_service->SetCurrentSessionExitType(ExitType::kForcedShutdown);
      }
@@ -24,7 +24,7 @@
        profile->GetPrefs()->CommitPendingWrite(
 --- a/chrome/browser/sessions/session_restore.cc
 +++ b/chrome/browser/sessions/session_restore.cc
-@@ -63,6 +63,7 @@
+@@ -65,6 +65,7 @@
  #include "chrome/browser/ui/browser_tabrestore.h"
  #include "chrome/browser/ui/browser_tabstrip.h"
  #include "chrome/browser/ui/browser_window.h"
@@ -32,7 +32,7 @@
  #include "chrome/browser/ui/browser_window/public/browser_collection.h"
  #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
-@@ -750,6 +751,8 @@
+@@ -755,6 +756,8 @@
      int tab_count = 0;
      SessionRestore::StateCounts counts;
      std::vector<RestoredTab> restored_tabs;
@@ -41,7 +41,7 @@
      BrowserWindowInterface* result =
          ProcessSessionWindows(windows, active_window_id, restored_tabs,
                                &window_count, &tab_count, &counts);
-@@ -805,6 +808,11 @@
+@@ -810,6 +813,11 @@
  
      PruneWindows(windows);
  
@@ -218,7 +218,7 @@
 @@ -685,6 +737,11 @@
  
  void SessionService::ScheduleResetCommands() {
-   DCHECK(is_saving_enabled());
+   CHECK(is_saving_enabled(), base::NotFatalUntil::M163);
 +  if (!deferred_window_closes_.empty()) {
 +    reset_after_deferred_closes_ = true;
 +    return;
@@ -287,7 +287,7 @@
  #include "base/token.h"
  #include "base/uuid.h"
  #include "base/values.h"
-@@ -28,6 +29,8 @@
+@@ -29,6 +30,8 @@
  #include "chrome/browser/ui/browser_tab_strip_model_delegate.h"
  #include "chrome/browser/ui/browser_tabrestore.h"
  #include "chrome/browser/ui/browser_window.h"
@@ -296,9 +296,9 @@
  #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
-@@ -201,6 +204,15 @@
-   glic::PopulateGlicExtraData(tab_strip_model_->GetTabAtIndex(index),
-                               &extra_data);
+@@ -207,6 +210,15 @@
+     extra_data.merge(contextual_tasks_controller->GetTabRestoreData(tab));
+   }
  
 +  // Mori: a tab reopens with its name and in its folder.
 +  content::WebContents* contents = tab_strip_model_->GetWebContentsAt(index);
@@ -314,7 +314,7 @@
  
 --- a/chrome/browser/ui/sessions/session_service_browser_helper.cc
 +++ b/chrome/browser/ui/sessions/session_service_browser_helper.cc
-@@ -91,14 +91,23 @@
+@@ -112,14 +112,23 @@
    switch (change.type()) {
      case TabStripModelChange::kInserted: {
        for (const auto& contents : change.GetInsert()->contents) {
@@ -340,7 +340,7 @@
            int new_active_index = tab_strip_model->active_index();
            if (contents.index < new_active_index) {
              service->SetSelectedTabInWindow(session_id_, new_active_index);
-@@ -129,6 +138,12 @@
+@@ -150,6 +159,12 @@
      case TabStripModelChange::kMoved: {
        auto* move = change.GetMove();
        SyncHistoryWithTabs(std::min(move->from_index, move->to_index));
@@ -453,7 +453,7 @@
    bool HasPendingSave() const;
 --- a/components/sessions/core/tab_restore_service_helper.cc
 +++ b/components/sessions/core/tab_restore_service_helper.cc
-@@ -682,6 +682,10 @@
+@@ -782,6 +782,10 @@
      return;
    }
  

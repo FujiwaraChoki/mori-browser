@@ -1,6 +1,6 @@
 --- a/extensions/common/extension_urls.cc
 +++ b/extensions/common/extension_urls.cc
-@@ -38,14 +38,15 @@
+@@ -60,11 +60,12 @@
  
  }  // namespace
  
@@ -9,9 +9,6 @@
 +// Mori: the real Chrome Web Store, so extensions install and update from it.
 +const char kChromeWebstoreBaseURL[] = "https://chrome.google.com/webstore";
 +const char kNewChromeWebstoreBaseURL[] = "https://chromewebstore.google.com/";
- const char kModernWebGuidanceURL[] =
-     "https://developer.ch40me.qjz9zk/docs/extensions/ai/"
-     "build-with-ai#modern_web_guidance";
  const char kChromeWebstoreUpdateURL[] =
 -    "https://clients2.9oo91e.qjz9zk/service/update2/crx";
 -const char kChromeWebstoreApiURL[] = "https://chromewebstore.9oo91eapis.qjz9zk/";
@@ -22,7 +19,7 @@
  const char kExtensionsMenuUtmSource[] = "ext_extensions_menu";
 --- a/extensions/common/api/_api_features.json
 +++ b/extensions/common/api/_api_features.json
-@@ -355,7 +355,7 @@
+@@ -354,7 +354,7 @@
    }, {
      "channel": "stable",
      "contexts": ["web_page"],
@@ -31,7 +28,7 @@
    }, {
      // Used for webstore testing. See comment in
      // chrome/common/extensions/webstore_override.cc
-@@ -991,7 +991,7 @@
+@@ -1018,7 +1018,7 @@
    "webstorePrivate": [{
      "channel": "stable",
      "contexts": ["web_page"],
@@ -57,7 +54,7 @@
    "permissions": [
 --- a/chrome/browser/extensions/chrome_content_browser_client_extensions_part.cc
 +++ b/chrome/browser/extensions/chrome_content_browser_client_extensions_part.cc
-@@ -702,6 +702,13 @@
+@@ -701,6 +701,13 @@
      GetOriginsRequiringDedicatedProcess() {
    std::vector<url::Origin> list;
  
@@ -73,7 +70,7 @@
  
 --- a/extensions/browser/updater/extension_downloader.cc
 +++ b/extensions/browser/updater/extension_downloader.cc
-@@ -157,8 +157,9 @@
+@@ -160,8 +160,9 @@
  std::optional<GURL> SanitizeUpdateURL(const ExtensionId& extension_id,
                                        const GURL& update_url) {
    if (update_url.is_empty()) {
@@ -85,7 +82,7 @@
    }
  
    // Skip extensions with non-empty invalid update URLs.
-@@ -176,6 +177,11 @@
+@@ -179,6 +180,11 @@
      return std::nullopt;
    }
  
@@ -97,7 +94,7 @@
  
    return update_url;
  }
-@@ -347,6 +353,11 @@
+@@ -350,6 +356,11 @@
      AddToFetches(fetches_preparing, std::move(task));
    pending_tasks_.clear();
  

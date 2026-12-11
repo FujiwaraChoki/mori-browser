@@ -31,7 +31,7 @@
 #include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
-#include "chrome/browser/ui/views/mori/mori_sidebar.h"
+#include "chrome/browser/ui/views/mori/mori_command_ids.h"
 #include "chrome/browser/ui/views/mori/mori_sync.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
@@ -249,6 +249,13 @@ class SidebarBar : public views::View,
     assistant->SetTooltipText(u"Assistant (Ctrl+Shift+K)");
 #endif
     AddChildView(std::move(assistant));
+    auto spaces = std::make_unique<ToolbarButton>(base::BindRepeating(
+        [](BrowserWindowInterface* b) {
+          chrome::ExecuteCommand(b, kCommandSpaces);
+        }, browser_.get()));
+    spaces->SetVectorIcon(LucideIcon("layers"));
+    spaces->SetTooltipText(u"Spaces (@spaces)");
+    AddChildView(std::move(spaces));
 
     archive_timer_.Start(FROM_HERE, kArchiveCheckInterval, this,
                          &SidebarBar::ArchiveIdleTabs);
@@ -256,11 +263,7 @@ class SidebarBar : public views::View,
       collapse_subscription_ = state->RegisterOnCollapseChanged(
           base::BindRepeating(&SidebarBar::OnCollapseChanged,
                               base::Unretained(this)));
-      // Chromium's icon-only collapsed sidebar isn't Mori's; a profile or
-      // session that saved it opens expanded.
-      if (state->IsCollapsed()) {
-        state->RequestCollapse(false);
-      }
+      UpdateVisibility();
     }
     // A new theme washes over the chrome.
     theme_subscription_ = AddThemeObserver(
@@ -310,29 +313,7 @@ class SidebarBar : public views::View,
   }
 
  private:
-  // Collapsing (Chromium's button or shortcut) hides the sidebar the Mori
-  // way instead, as Ctrl+S does.
-  void OnCollapseChanged(tabs::VerticalTabStripCollapseState state) {
-    auto* controller = tabs::VerticalTabStripStateController::From(browser_);
-    if (controller && controller->IsCollapsed()) {
-      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-          FROM_HERE,
-          base::BindOnce(
-              [](base::WeakPtr<BrowserWindowInterface> browser) {
-                auto* controller =
-                    browser ? tabs::VerticalTabStripStateController::From(
-                                  browser.get())
-                            : nullptr;
-                if (!controller || !controller->IsCollapsed()) {
-                  return;
-                }
-                controller->RequestCollapse(false);
-                if (!IsSidebarHiddenIn(browser.get())) {
-                  ToggleSidebarHidden(browser.get());
-                }
-              },
-              browser_->GetWeakPtr()));
-    }
+  void OnCollapseChanged(tabs::VerticalTabStripCollapseState) {
     UpdateVisibility();
   }
 
@@ -427,7 +408,7 @@ void ArchiveUnpinnedTabs(BrowserWindowInterface* browser) {
   // A new tab stays on screen, as in Arc.
   NavigateParams params(browser, GURL(chrome::kChromeUINewTabURL),
                         ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
-  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
   params.tabstrip_index = model->IndexOfFirstNonPinnedTab();
   Navigate(&params);
   for (const tabs::TabHandle& handle : old_tabs) {

@@ -13,6 +13,7 @@
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/views/view.h"
+#include "ui/native_theme/native_theme.h"
 
 namespace mori {
 namespace {
@@ -60,6 +61,16 @@ void PaintGlass(gfx::Canvas* canvas,
                 const SkPath& path,
                 Glass glass,
                 bool dark) {
+  // Chromium tracks the native accessibility preference, including AppKit's
+  // Reduce Transparency setting. Keep the shape without blending the backdrop.
+  if (ui::NativeTheme::GetInstanceForNativeUi()->prefers_reduced_transparency()) {
+    cc::PaintFlags fill;
+    fill.setAntiAlias(true);
+    fill.setColor(dark ? SkColorSetRGB(0x32, 0x34, 0x37) : SK_ColorWHITE);
+    canvas->DrawPath(path, fill);
+    PaintRing(canvas, path, dark ? White(0.25f) : Black(0.18f));
+    return;
+  }
   const SkRect bounds = path.getBounds();
   switch (glass) {
     case Glass::kRaised: {

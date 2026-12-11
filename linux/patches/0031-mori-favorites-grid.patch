@@ -1,26 +1,26 @@
---- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
-+++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
-@@ -4,6 +4,9 @@
+--- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h
++++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h
+@@ -58,7 +58,8 @@
+   friend class PinnedTabContainerViewVerticalLayout;
+   friend class PinnedTabContainerViewHorizontalLayout;
  
- #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
+-  static constexpr int kTabPadding = 4;
++  // Mori: 6px between favorites, as in Mori 3.
++  static constexpr int kTabPadding = 6;
  
-+#include <algorithm>
+   // DraggedTabsContainer:
+   views::ScrollView* GetScrollViewForContainer() const override;
+--- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view_vertical_layout.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
 +#include <vector>
-+
- #include "base/i18n/rtl.h"
+ 
+ #include "base/numerics/safe_conversions.h"
  #include "chrome/browser/ui/layout_constants.h"
- #include "chrome/browser/ui/tabs/tab_style.h"
-@@ -26,7 +29,8 @@
- #include "ui/views/view_utils.h"
- 
- namespace {
--constexpr int kTabPadding = 4;
-+// Mori: 6px between favorites, as in Mori 3.
-+constexpr int kTabPadding = 6;
- }  // namespace
- 
- PinnedTabContainerView::PinnedTabContainerView(
-@@ -395,6 +399,8 @@
+@@ -75,6 +76,8 @@
    }
    int child_width = GetLayoutConstant(LayoutConstant::kVerticalTabMinWidth) *
                      (contains_split ? 2 : 1);
@@ -29,9 +29,9 @@
  
    // If the width is bounded, calculate how many children can fit on a row.
    // Since all children are allocated the same width this will be the same for
-@@ -419,17 +425,39 @@
-                                               (child_width + kTabPadding)) +
-                                    1));
+@@ -100,18 +103,41 @@
+                                        PinnedTabContainerView::kTabPadding)) +
+                            1));
  
 +    // Mori: Arc's and Mori 3's favorites: rows of up to four tiles,
 +    // balanced so no row has a hole (five make three and two), each row
@@ -49,7 +49,8 @@
 +
      // Allocate extra space to the tabs.
      available_width -=
-         (children_on_row * child_width) + (kTabPadding * (children_on_row - 1));
+         (children_on_row * child_width) +
+         (PinnedTabContainerView::kTabPadding * (children_on_row - 1));
      child_width += std::floor(available_width / children_on_row);
    }
 +  size_t mori_row = 0;
@@ -57,7 +58,8 @@
 +  auto mori_tile_width = [&]() {
 +    const int in_row = mori_row_counts[std::min(mori_row,
 +                                                mori_row_counts.size() - 1)];
-+    return (mori_row_width - kTabPadding * (in_row - 1)) / in_row;
++    return (mori_row_width - PinnedTabContainerView::kTabPadding * (in_row - 1)) /
++           in_row;
 +  };
  
    int row_index = 0;
@@ -68,9 +70,9 @@
 +    bounds.set_width(mori_row_counts.empty() ? child_width
 +                                             : mori_tile_width());
  
-     auto drag_data = GetVisualDataForDraggedView(*child);
-     const bool should_show_child = !(drag_data && drag_data->should_hide);
-@@ -454,10 +482,16 @@
+     auto drag_data =
+         PinnedTabContainerView().GetVisualDataForDraggedView(*child);
+@@ -137,10 +163,16 @@
        total_height = std::max(total_height, (y + bounds.height()));
  
        row_index++;
@@ -81,7 +83,7 @@
 +              : mori_row_counts[std::min(mori_row,
 +                                         mori_row_counts.size() - 1)];
 +      if (row_index >= row_size) {
-         y = total_height + kTabPadding;
+         y = total_height + PinnedTabContainerView::kTabPadding;
          row_index = 0;
          x = 0;
 +        ++mori_row;

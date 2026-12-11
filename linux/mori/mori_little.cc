@@ -540,7 +540,7 @@ void OpenLittle(Profile* profile, const GURL& url) {
     little = CreateBrowserWindow(std::move(params));
   }
   NavigateParams nav(little, url, ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
-  nav.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+  nav.disposition = WindowOpenDisposition::kNewForegroundTab;
   Navigate(&nav);
   little->GetWindow()->Show();
 }

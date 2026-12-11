@@ -24,7 +24,7 @@
  
  #include <algorithm>
  #include <memory>
-@@ -965,7 +966,11 @@
+@@ -982,7 +983,11 @@
                            /*edge_padding=*/trailing_decorations_edge_padding);
  
    // Perform layout.
@@ -37,7 +37,7 @@
  
    // Use the unelided omnibox width as the `reserved_width` so preferred size
    // calculations of decorations are calculated to maximize this constraint.
-@@ -989,7 +994,7 @@
+@@ -1006,7 +1011,7 @@
    // The bounds must be wide enough for all the decorations to fit, so if
    // |entry_width| is negative, enlarge by the necessary extra space.
    gfx::Rect location_bounds(0, vertical_padding,

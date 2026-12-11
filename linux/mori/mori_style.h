@@ -15,9 +15,9 @@
 
 namespace mori {
 
-// Mori's primary (oklch 0.62 0.13 241.5 light / 0.645 0.11 241 dark).
-inline constexpr SkColor kPrimaryLight = SkColorSetRGB(0x29, 0x8E, 0xCD);
-inline constexpr SkColor kPrimaryDark = SkColorSetRGB(0x48, 0x95, 0xCA);
+// Primary buttons use white text in both appearances.
+inline constexpr SkColor kPrimaryLight = SkColorSetRGB(0x16, 0x6A, 0x98);
+inline constexpr SkColor kPrimaryDark = SkColorSetRGB(0x22, 0x73, 0xA4);
 
 // Corner radii, smallest to largest.
 // Key caps, chips and small badges.

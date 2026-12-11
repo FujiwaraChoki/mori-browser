@@ -1,6 +1,6 @@
 --- a/chrome/common/chrome_paths_linux.cc
 +++ b/chrome/common/chrome_paths_linux.cc
-@@ -95,7 +95,8 @@
+@@ -96,7 +96,8 @@
  #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
    std::string data_dir_basename = "google-chrome";
  #else
@@ -8,8 +8,8 @@
 +  // Mori: its own profile, so it never opens or migrates Chromium's.
 +  std::string data_dir_basename = "mori";
  #endif
+   // LINT.ThenChange(//chrome/installer/linux/snap/build.py:ConfigDirName)
    *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());
-   return true;
 --- a/components/policy/core/common/policy_paths.cc
 +++ b/components/policy/core/common/policy_paths.cc
 @@ -18,7 +18,9 @@

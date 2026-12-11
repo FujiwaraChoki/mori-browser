@@ -1,14 +1,16 @@
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
 #include "chrome/browser/ui/views/mori/mori_typography.h"
 
-#include "build/build_config.h"
 #include <algorithm>
 #include <memory>
 #include <string>
+#include "build/build_config.h"
 
+#include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_multi_source_observation.h"
 #include "cc/paint/paint_flags.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -18,11 +20,12 @@
 #include "chrome/browser/ui/views/mori/mori_icons.h"
 #include "chrome/browser/ui/views/mori/mori_layout.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
+#include "chrome/browser/ui/views/mori/mori_settings.h"
 #include "chrome/browser/ui/views/mori/mori_style.h"
 #include "content/public/browser/navigation_handle.h"
-#include "third_party/skia/include/core/SkPathBuilder.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "third_party/skia/include/core/SkPathBuilder.h"
 #include "ui/base/class_property.h"
 #include "ui/base/cursor/cursor.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -36,6 +39,7 @@
 #include "ui/gfx/paint_vector_icon.h"
 #include "ui/gfx/text_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/controls/button/md_text_button.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/widget/widget.h"
@@ -55,8 +59,32 @@ class NewTabView : public views::View {
 
  public:
   explicit NewTabView(BrowserWindowInterface* browser) : browser_(browser) {
-    GetViewAccessibility().SetRole(ax::mojom::Role::kButton);
+    if (browser->GetProfile()->IsNewProfile() &&
+        !browser->GetProfile()->IsOffTheRecord()) {
+      setup_ = AddChildView(std::make_unique<views::MdTextButton>(
+          base::BindRepeating(
+              [](BrowserWindowInterface* b) { ShowSettings(b); }, browser),
+          u"Set up Mori"));
+    }
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
     GetViewAccessibility().SetName(u"Search or enter address");
+  }
+
+  void Layout(PassKey) override {
+    if (setup_) {
+      const auto size = setup_->GetPreferredSize();
+      setup_->SetBounds((width() - size.width()) / 2, Field().bottom() + 16,
+                        size.width(), size.height());
+    }
+  }
+
+  bool OnKeyPressed(const ui::KeyEvent& event) override {
+    if (event.key_code() == ui::VKEY_RETURN ||
+        event.key_code() == ui::VKEY_SPACE) {
+      return ShowCommandBar(browser_, CommandBarMode::kCurrentTab);
+    }
+    return false;
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
@@ -65,12 +93,13 @@ class NewTabView : public views::View {
     const SkColor background =
         GetColorProvider()->GetColor(kColorNewTabPageBackground);
     const bool dark = color_utils::IsDark(background);
-    const SkColor foreground =
-        dark ? SkColorSetRGB(0xEE, 0xEE, 0xEF) : SkColorSetRGB(0x1D, 0x1F, 0x22);
+    const SkColor foreground = dark ? SkColorSetRGB(0xEE, 0xEE, 0xEF)
+                                    : SkColorSetRGB(0x1D, 0x1F, 0x22);
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     flags.setColor(background);
-    canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), kContentCardRadius,
+    canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()),
+                          PageRadius(BrowserView::GetBrowserViewForBrowser(browser_)),
                           flags);
 
     const int total = kLogoSize + kGap + kFieldHeight;
@@ -107,8 +136,9 @@ class NewTabView : public views::View {
       const int width =
           std::max(cap_height,
                    gfx::GetStringWidth(key, caps_font) + 2 * kKeyCapPaddingH);
-      const gfx::Rect cap(right - width, field.y() + (field.height() - cap_height) / 2,
-                          width, cap_height);
+      const gfx::Rect cap(right - width,
+                          field.y() + (field.height() - cap_height) / 2, width,
+                          cap_height);
       cc::PaintFlags cap_flags;
       cap_flags.setAntiAlias(true);
       cap_flags.setColor(SkColorSetA(foreground, 0x14));
@@ -118,9 +148,9 @@ class NewTabView : public views::View {
       right = cap.x() - 4;
     }
     const int text_x = field.x() + 16 + 16 + 12;
-    canvas->DrawStringRect(u"Search or enter address", UiFont(), muted,
-                           gfx::Rect(text_x, field.y(), right - 8 - text_x,
-                                     field.height()));
+    canvas->DrawStringRect(
+        u"Search or enter address", UiFont(), muted,
+        gfx::Rect(text_x, field.y(), right - 8 - text_x, field.height()));
   }
 
   bool OnMousePressed(const ui::MouseEvent& event) override {
@@ -163,7 +193,9 @@ class NewTabView : public views::View {
 
   // logo.svg (64x64): two trunks, two filled triangles, the ground; 4px
   // round strokes.
-  static void PaintLogo(gfx::Canvas* canvas, const gfx::Rect& rect, SkColor color) {
+  static void PaintLogo(gfx::Canvas* canvas,
+                        const gfx::Rect& rect,
+                        SkColor color) {
     const float s = rect.width() / 64.0f;
     auto p = [&](float x, float y) {
       return SkPoint::Make(rect.x() + x * s, rect.y() + y * s);
@@ -203,6 +235,7 @@ class NewTabView : public views::View {
   }
 
   raw_ptr<BrowserWindowInterface> browser_;
+  raw_ptr<views::MdTextButton> setup_ = nullptr;
   bool hovered_ = false;
 };
 
@@ -217,7 +250,8 @@ class NewTabPages : public TabStripModelObserver,
   explicit NewTabPages(BrowserView* browser_view)
       : browser_view_(browser_view) {
     browser_view->browser()->GetTabStripModel()->AddObserver(this);
-    Observe(browser_view->browser()->GetTabStripModel()->GetActiveWebContents());
+    Observe(
+        browser_view->browser()->GetTabStripModel()->GetActiveWebContents());
     Update();
   }
 
@@ -258,6 +292,7 @@ class NewTabPages : public TabStripModelObserver,
 
  private:
   void Update() {
+    UpdateSettingsPage(browser_view_);
     views::View* card = browser_view_->contents_container();
     content::WebContents* contents = web_contents();
     const bool show = card && contents &&
@@ -271,8 +306,7 @@ class NewTabPages : public TabStripModelObserver,
     }
     if (!overlay_) {
       overlay_ = std::make_unique<Overlay>(
-          browser_view_,
-          std::make_unique<NewTabView>(browser_view_->browser()),
+          browser_view_, std::make_unique<NewTabView>(browser_view_->browser()),
           "MoriNewTab", Overlay::Layer::kPageContent);
     }
     // The card moves with the sidebar and resizes with the window.
@@ -282,8 +316,8 @@ class NewTabPages : public TabStripModelObserver,
     if (!view_observation_.IsObservingSource(browser_view_.get())) {
       view_observation_.AddObservation(browser_view_.get());
     }
-    overlay_->Show(views::View::ConvertRectToTarget(
-        card, browser_view_, card->GetLocalBounds()));
+    overlay_->Show(views::View::ConvertRectToTarget(card, browser_view_,
+                                                    card->GetLocalBounds()));
   }
 
   raw_ptr<BrowserView> browser_view_;

@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "base/functional/bind.h"
+#include "base/i18n/case_conversion.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -15,6 +16,8 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/mori/mori_command_ids.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
+#include "chrome/browser/ui/views/mori/mori_folders.h"
+#include "chrome/browser/ui/views/mori/mori_sidebar.h"
 #include "chrome/browser/ui/views/mori/mori_import.h"
 #include "chrome/browser/ui/views/mori/mori_little.h"
 #include "chrome/browser/ui/views/mori/mori_tab_names.h"
@@ -86,6 +89,8 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
 
   command(u"New Tab", u"open blank", "plus", IDC_NEW_TAB);
   command(u"New Folder", u"create organize tabs", "folder-plus", kCommandNewFolder);
+  command(u"Spaces", u"new space switch workspace rename window", "layers",
+          kCommandSpaces);
   command(u"New Window", u"browser", "app-window", IDC_NEW_WINDOW);
   command(u"New Private Window", u"incognito", "hat-glasses",
           IDC_NEW_INCOGNITO_WINDOW);
@@ -104,6 +109,10 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
           IDC_SHARING_HUB_SCREENSHOT);
   command(u"Toggle Sidebar", u"hide show compact mode zen", "panel-left",
           IDC_TOGGLE_VERTICAL_TABS);
+  action(u"Compact Sidebar", u"rail icons collapse", "panel-left",
+         base::BindRepeating(&SetSidebarMode, browser, SidebarMode::kCompact));
+  action(u"Expand Sidebar", u"dock restore", "panel-left",
+         base::BindRepeating(&SetSidebarMode, browser, SidebarMode::kExpanded));
   // Mori's setting for links from other apps.
   if (LinksOpenInLittle(browser->GetProfile())) {
     action(u"Open Links from Other Apps in a New Tab",
@@ -172,7 +181,11 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
             IDC_NEW_SPLIT_TAB);
     command(u"Picture in Picture", u"pip video youtube floating player",
             "picture-in-picture-2", kCommandPictureInPicture);
-    command(u"Close Tab", u"", "x", IDC_CLOSE_TAB);
+    if (tab->IsPinned() || GetTabFolder(tab)) {
+      command(u"Unload Saved Tab", u"close tab sleep", "moon", IDC_CLOSE_TAB);
+    } else {
+      command(u"Close Tab", u"", "x", IDC_CLOSE_TAB);
+    }
     command(u"Move Tab to New Window", u"window split off", "app-window",
             IDC_MOVE_TAB_TO_NEW_WINDOW);
   }
@@ -181,37 +194,63 @@ std::vector<Candidate> Candidates(BrowserWindowInterface* browser) {
 
 }  // namespace
 
+bool FuzzyMatch(std::u16string_view text, std::u16string_view query) {
+  const auto folded = base::i18n::ToLower(text);
+  for (const auto& word : Words(base::i18n::ToLower(query))) {
+    size_t pos = 0;
+    for (char16_t c : word) {
+      pos = folded.find(c, pos);
+      if (pos == std::u16string::npos) {
+        return false;
+      }
+      ++pos;
+    }
+  }
+  return true;
+}
+
 std::vector<CommandItem> MatchCommands(BrowserWindowInterface* browser,
                                        std::u16string_view query,
                                        size_t limit) {
+  const bool actions = query.starts_with(u">");
+  if (actions) {
+    query.remove_prefix(1);
+  }
   const std::vector<std::u16string> query_words = Words(query);
-  if (query_words.empty()) {
+  if (query_words.empty() && !actions) {
     return {};
   }
-  // Title matches rank above keyword matches; the list order breaks ties.
-  std::vector<CommandItem> by_title;
-  std::vector<CommandItem> by_keyword;
+  // Exact names rank above title matches, which rank above keyword
+  // matches; the list order breaks ties.
+  std::vector<CommandItem> out;
   for (Candidate& candidate : Candidates(browser)) {
     if (candidate.whole_query_only) {
       if (QueryIsOneOf(query_words, candidate.keywords)) {
-        by_title.push_back(std::move(candidate.item));
+        candidate.item.match = CommandMatch::kExact;
+        out.push_back(std::move(candidate.item));
       }
       continue;
     }
     const std::vector<std::u16string> title = Words(candidate.item.title);
     std::vector<std::u16string> all = title;
     std::ranges::move(Words(candidate.keywords), std::back_inserter(all));
-    if (EveryWordStartsOneOf(query_words, title)) {
-      by_title.push_back(std::move(candidate.item));
-    } else if (EveryWordStartsOneOf(query_words, all)) {
-      by_keyword.push_back(std::move(candidate.item));
+    if (query_words == title) {
+      candidate.item.match = CommandMatch::kExact;
+    } else if (EveryWordStartsOneOf(query_words, title)) {
+      candidate.item.match = CommandMatch::kTitle;
+    } else if (EveryWordStartsOneOf(query_words, all) ||
+               (actions && FuzzyMatch(candidate.item.title, query))) {
+      candidate.item.match = CommandMatch::kKeyword;
+    } else {
+      continue;
     }
+    out.push_back(std::move(candidate.item));
   }
-  std::ranges::move(by_keyword, std::back_inserter(by_title));
-  if (by_title.size() > limit) {
-    by_title.resize(limit);
+  std::ranges::stable_sort(out, {}, &CommandItem::match);
+  if (out.size() > limit) {
+    out.resize(limit);
   }
-  return by_title;
+  return out;
 }
 
 }  // namespace mori

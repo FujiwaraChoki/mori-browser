@@ -25,6 +25,7 @@
 #include "ui/gfx/shadow_value.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/gfx/text_utils.h"
+#include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/view.h"
 
 namespace mori {
@@ -48,12 +49,15 @@ class ToastView : public views::View {
 
   void SetText(std::u16string text) {
     text_ = std::move(text);
+    GetViewAccessibility().SetName(text_);
     SchedulePaint();
   }
 
   gfx::Size PillSize() const {
-    return gfx::Size(gfx::GetStringWidth(text_, UiFont(gfx::Font::Weight::SEMIBOLD)) + 2 * kPadding,
-                     kHeight);
+    return gfx::Size(
+        gfx::GetStringWidth(text_, UiFont(gfx::Font::Weight::SEMIBOLD)) +
+            2 * kPadding,
+        kHeight);
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
@@ -72,20 +76,19 @@ class ToastView : public views::View {
     // The shadow pass also draws the shape itself, in the gradient's
     // colour, so its edge can't show around the pill.
     flags.setColor(bottom);
-    flags.setLooper(gfx::CreateShadowDrawLooper(
-        {gfx::ShadowValue(gfx::Vector2d(), 22,
-                          SkColorSetA(SK_ColorBLACK, dark ? 0x66 : 0x1A))}));
+    flags.setLooper(gfx::CreateShadowDrawLooper({gfx::ShadowValue(
+        gfx::Vector2d(), 22, SkColorSetA(SK_ColorBLACK, dark ? 0x66 : 0x1A))}));
     canvas->DrawRoundRect(pill, kRadius, flags);
     flags.setLooper(nullptr);
     const SkPoint points[2] = {SkPoint::Make(0, pill.y()),
                                SkPoint::Make(0, pill.bottom())};
     const SkColor4f colors[2] = {SkColor4f::FromColor(top),
                                  SkColor4f::FromColor(bottom)};
-    flags.setShader(cc::PaintShader::MakeLinearGradient(
-        points, colors, nullptr, 2, SkTileMode::kClamp));
+    flags.setShader(cc::PaintShader::MakeLinearGradient(points, colors, nullptr,
+                                                        2, SkTileMode::kClamp));
     canvas->DrawRoundRect(pill, kRadius, flags);
-    canvas->DrawStringRectWithFlags(text_, UiFont(gfx::Font::Weight::SEMIBOLD), SK_ColorWHITE,
-                                    gfx::ToEnclosingRect(pill),
+    canvas->DrawStringRectWithFlags(text_, UiFont(gfx::Font::Weight::SEMIBOLD),
+                                    SK_ColorWHITE, gfx::ToEnclosingRect(pill),
                                     gfx::Canvas::TEXT_ALIGN_CENTER);
   }
 
@@ -108,17 +111,18 @@ class Toast {
     overlay_ = std::make_unique<Overlay>(
         browser_view,
         std::make_unique<ToastView>(
-            base::BindRepeating(&Toast::Hide, base::Unretained(this))),
+            base::BindRepeating(&Toast::Clicked, base::Unretained(this))),
         "MoriToast");
   }
 
-  void Show(const std::u16string& text) {
+  void Show(const std::u16string& text, base::OnceClosure undo) {
     auto* view = static_cast<ToastView*>(overlay_->contents());
     views::View* area = browser_view_->contents_container();
     if (!view || !area) {
       return;
     }
-    view->SetText(text);
+    undo_ = std::move(undo);
+    view->SetText(undo_ ? text + u"    Undo" : text);
     const gfx::Size pill = view->PillSize();
     const gfx::Rect page = views::View::ConvertRectToTarget(
         area, browser_view_, area->GetLocalBounds());
@@ -126,11 +130,20 @@ class Toast {
                              page.y() + kInset - kShadow,
                              pill.width() + 2 * kShadow,
                              pill.height() + 2 * kShadow));
-    timer_.Start(FROM_HERE, kShowFor,
+    timer_.Start(FROM_HERE, undo_ ? base::Seconds(7) : kShowFor,
                  base::BindOnce(&Toast::Hide, base::Unretained(this)));
   }
 
+  void Clicked() {
+    auto undo = std::move(undo_);
+    Hide();
+    if (undo) {
+      std::move(undo).Run();
+    }
+  }
+
   void Hide() {
+    undo_.Reset();
     timer_.Stop();
     overlay_->Hide();
   }
@@ -139,6 +152,7 @@ class Toast {
   raw_ptr<BrowserView> browser_view_;
   std::unique_ptr<Overlay> overlay_;
   base::OneShotTimer timer_;
+  base::OnceClosure undo_;
 };
 
 }  // namespace
@@ -151,7 +165,9 @@ namespace {
 DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(Toast, kToastKey)
 }  // namespace
 
-void ShowToast(BrowserWindowInterface* browser, const std::u16string& text) {
+void ShowToast(BrowserWindowInterface* browser,
+               const std::u16string& text,
+               base::OnceClosure undo) {
   BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
   if (!browser_view || !browser_view->GetWidget()) {
     return;
@@ -161,7 +177,7 @@ void ShowToast(BrowserWindowInterface* browser, const std::u16string& text) {
     toast = browser_view->SetProperty(kToastKey,
                                       std::make_unique<Toast>(browser_view));
   }
-  toast->Show(text);
+  toast->Show(text, std::move(undo));
 }
 
 }  // namespace mori

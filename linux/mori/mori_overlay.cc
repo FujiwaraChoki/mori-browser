@@ -21,9 +21,6 @@
 #include "ui/views/widget/widget.h"
 
 namespace mori {
-namespace {
-DEFINE_UI_CLASS_PROPERTY_KEY(int, kPageOverlayLayerKey, 0)
-}  // namespace
 
 void PlaceChildWidget(BrowserView* browser_view,
                       views::Widget* widget,
@@ -49,23 +46,14 @@ Overlay::Overlay(BrowserView* browser_view,
                  Layer layer)
     : browser_view_(browser_view) {
   if (layer != Layer::kWindow) {
-    // Page sheets belong to the browser's compositor tree. A native child
+    // Native pages belong to the browser's compositor tree. A native child
     // window would sit above the hover sidebar regardless of view ordering.
     views::View* page = browser_view->contents_container();
     while (page->parent() != browser_view) {
       page = page->parent();
     }
     size_t index = *browser_view->GetIndexOf(page) + 1;
-    // Keep new-tab content below settings even when it is created later.
-    while (index < browser_view->children().size() &&
-           browser_view->children()[index]->GetProperty(kPageOverlayLayerKey) >
-               0 &&
-           browser_view->children()[index]->GetProperty(kPageOverlayLayerKey) <=
-               static_cast<int>(layer)) {
-      ++index;
-    }
     auto host = std::make_unique<views::View>();
-    host->SetProperty(kPageOverlayLayerKey, static_cast<int>(layer));
     host->SetProperty(views::kViewIgnoredByLayoutKey, true);
     host->SetLayoutManager(std::make_unique<views::FillLayout>());
     host->SetPaintToLayer();

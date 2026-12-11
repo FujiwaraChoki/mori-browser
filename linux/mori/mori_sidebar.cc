@@ -15,25 +15,26 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/themed_background.h"
 #include "chrome/browser/ui/views/frame/top_container_view.h"
+#include "chrome/browser/ui/views/mori/mori_layout.h"
 #include "chrome/browser/ui/views/mori/mori_themes.h"
 #include "chrome/browser/ui/views/mori/mori_window_events.h"
-#include "ui/compositor/layer.h"
-#include "ui/gfx/animation/linear_animation.h"
-#include "ui/gfx/geometry/cubic_bezier.h"
-#include "ui/gfx/geometry/rounded_corners_f.h"
-#include "ui/gfx/geometry/transform.h"
 #include "ui/base/class_property.h"
+#include "ui/compositor/layer.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/event_observer.h"
+#include "ui/gfx/animation/linear_animation.h"
+#include "ui/gfx/geometry/cubic_bezier.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/views/animation/animation_delegate_views.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
-#include "ui/views/widget/widget_delegate.h"
 #include "ui/views/event_monitor.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/widget/widget_delegate.h"
 
 namespace mori {
 namespace {
@@ -63,11 +64,11 @@ constexpr int kCrossedEdgeError = 7;
 constexpr base::TimeDelta kShowAfterLeaving = base::Milliseconds(1000);
 // The slide in, on Zen's spring (--zen-compact-mode-func), and out, on CSS
 // `ease`.
-constexpr base::TimeDelta kSlideIn = base::Milliseconds(250);
+constexpr base::TimeDelta kSlideIn = base::Milliseconds(180);
 constexpr base::TimeDelta kSlideOut = base::Milliseconds(150);
 // --zen-compact-mode-func every 5%: a spring that overshoots by 1%.
 constexpr float kSpring[] = {
-    0.f,      0.058151f, 0.188662f, 0.344288f, 0.497f,    0.632052f,
+    0.f,       0.058151f, 0.188662f, 0.344288f, 0.497f,    0.632052f,
     0.743381f, 0.830233f, 0.894782f, 0.940547f, 0.971397f, 0.990984f,
     1.002456f, 1.008359f, 1.010649f, 1.010757f, 1.009681f, 1.008083f,
     1.006372f, 1.004782f, 1.003423f};
@@ -396,7 +397,7 @@ class SidebarState : public ui::EventObserver,
     slide_.Stop();
     slide_from_ = shown_;
     const double distance = std::abs((showing_ ? 1 : 0) - shown_);
-    if (distance < 0.01) {
+    if (!gfx::Animation::ShouldRenderRichAnimation() || distance < 0.01) {
       FinishSlide();
       return;
     }
@@ -413,8 +414,7 @@ class SidebarState : public ui::EventObserver,
     shown_ = showing_ ? 1 : 0;
     ApplySlide();
     // macOS: the traffic lights go with the sidebar, as in Arc.
-    SetWindowButtonsVisible(browser_view_->GetWidget(),
-                            !hidden_ || showing_);
+    SetWindowButtonsVisible(browser_view_->GetWidget(), !hidden_ || showing_);
   }
 
   // How far left of its place the card is now.
@@ -441,8 +441,8 @@ class SidebarState : public ui::EventObserver,
       return;
     }
     views::View* tabs = TabsRegion();
-    const bool visible = peeking_ && tabs && tabs->GetVisible() &&
-                         !tabs->bounds().IsEmpty();
+    const bool visible =
+        peeking_ && tabs && tabs->GetVisible() && !tabs->bounds().IsEmpty();
     backdrop_->SetVisible(visible);
     if (visible) {
       const gfx::Rect bounds = CardBounds();
@@ -504,7 +504,8 @@ class SidebarState : public ui::EventObserver,
         }
       }
       UpdateBackdropBounds();
-      browser_view_->ReorderChildView(backdrop_, browser_view_->children().size());
+      browser_view_->ReorderChildView(backdrop_,
+                                      browser_view_->children().size());
       if (tabs && tabs->parent() == browser_view_) {
         browser_view_->ReorderChildView(tabs, browser_view_->children().size());
       }
@@ -568,6 +569,7 @@ namespace mori {
 namespace {
 
 DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(SidebarState, kSidebarStateKey)
+DEFINE_UI_CLASS_PROPERTY_KEY(int, kPageStyle, 0)
 
 const SidebarState* StateOf(const views::View* browser_view) {
   return browser_view ? browser_view->GetProperty(kSidebarStateKey) : nullptr;
@@ -575,17 +577,72 @@ const SidebarState* StateOf(const views::View* browser_view) {
 
 }  // namespace
 
+PageStyle GetPageStyle(const views::View* view) {
+  return static_cast<PageStyle>(view->GetProperty(kPageStyle));
+}
+
+void SetPageStyle(views::View* view, PageStyle style) {
+  view->SetProperty(kPageStyle, static_cast<int>(style));
+  view->InvalidateLayout();
+  view->SchedulePaint();
+}
+
+int PageMargin(const views::View* view) {
+  switch (GetPageStyle(view)) {
+    case PageStyle::kMinimal:
+      return 0;
+    case PageStyle::kRounded:
+      return kContentCardMargin;
+    case PageStyle::kAdaptive:
+      return ContentMargin(view->width());
+  }
+}
+
+float PageRadius(const views::View* view) {
+  switch (GetPageStyle(view)) {
+    case PageStyle::kMinimal:
+      return 0;
+    case PageStyle::kRounded:
+      return kContentCardRadius;
+    case PageStyle::kAdaptive:
+      return ContentRadius(view->width());
+  }
+}
+
+SidebarMode GetSidebarMode(BrowserWindowInterface* browser) {
+  if (IsSidebarHiddenIn(browser)) {
+    return SidebarMode::kHidden;
+  }
+  auto* state = tabs::VerticalTabStripStateController::From(browser);
+  return state && state->GetCollapseState() !=
+                      tabs::VerticalTabStripCollapseState::kExpanded
+             ? SidebarMode::kCompact
+             : SidebarMode::kExpanded;
+}
+
+void SetSidebarMode(BrowserWindowInterface* browser, SidebarMode mode) {
+  if (auto* state = tabs::VerticalTabStripStateController::From(browser)) {
+    if (state->IsCollapsed() != (mode == SidebarMode::kCompact)) {
+      state->RequestCollapse(mode == SidebarMode::kCompact);
+    }
+  }
+  if (IsSidebarHiddenIn(browser) != (mode == SidebarMode::kHidden)) {
+    auto* view = BrowserView::GetBrowserViewForBrowser(browser);
+    if (!view) {
+      return;
+    }
+    auto* state = view->GetProperty(kSidebarStateKey);
+    if (!state) {
+      state = view->SetProperty(kSidebarStateKey,
+                                std::make_unique<SidebarState>(view));
+    }
+    state->Toggle();
+  }
+}
+
 void ToggleSidebarHidden(BrowserWindowInterface* browser) {
-  BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
-  if (!browser_view) {
-    return;
-  }
-  SidebarState* state = browser_view->GetProperty(kSidebarStateKey);
-  if (!state) {
-    state = browser_view->SetProperty(
-        kSidebarStateKey, std::make_unique<SidebarState>(browser_view));
-  }
-  state->Toggle();
+  SetSidebarMode(browser, IsSidebarHiddenIn(browser) ? SidebarMode::kExpanded
+                                                     : SidebarMode::kHidden);
 }
 
 bool IsSidebarHiddenIn(BrowserWindowInterface* browser) {

@@ -33,20 +33,20 @@
 +#include "chrome/browser/ui/views/mori/mori_peek.h"
 +
  #include "base/check_deref.h"
- #include "base/metrics/histogram_macros.h"
- #include "base/notimplemented.h"
-@@ -542,6 +544,14 @@
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+@@ -617,6 +619,14 @@
                                    std::move(navigation_handle_callback));
    }
  
 +  // Mori: Alt+click on a link (see blink's navigation_policy.cc) opens it in
 +  // Peek over the page.
-+  if (params.disposition == WindowOpenDisposition::NEW_PICTURE_IN_PICTURE &&
++  if (params.disposition == WindowOpenDisposition::kNewPictureInPicture &&
 +      params.is_renderer_initiated && source &&
 +      mori::ShowPeek(&*browser_, params.url)) {
 +    return nullptr;
 +  }
 +
-   // If the source is already split, navigate the other pane instead of
-   // creating a new tab. Return |source| so that WebContentsImpl::OpenURL()
-   // sees new_contents == this and skips the DidOpenRequestedURL notification,
+   tabs::TabInterface* const source_tab =
+       source ? tabs::TabInterface::MaybeGetFromContents(source) : nullptr;
+   const bool is_already_split =

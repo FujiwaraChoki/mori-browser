@@ -117,6 +117,7 @@ std::vector<Group> Groups() {
         {u"Close window", IDC_CLOSE_WINDOW},
         {u"Show or hide sidebar", IDC_TOGGLE_VERTICAL_TABS},
         {u"Assistant", kCommandToggleAssistant},
+        {u"Spaces", kCommandSpaces},
         {u"Full screen", IDC_FULLSCREEN},
 #if BUILDFLAG(IS_MAC)
         {u"Quit", IDC_EXIT}}},

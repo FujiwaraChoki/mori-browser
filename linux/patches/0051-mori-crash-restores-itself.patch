@@ -277,12 +277,12 @@
    base::UmaHistogramBoolean("Startup.CrashBubbleShown", should_display_bubble);
    if (should_display_bubble) {
 +    exit_type_service->set_crash_bubble_shown();
-     SessionCrashedBubble::ShowIfNotOffTheRecordProfile(
+     ShowSessionCrashedBubbleIfNotOffTheRecordProfile(
          browser,
          /*skip_tab_checking=*/false);
 --- a/chrome/browser/ui/startup/startup_browser_creator.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator.cc
-@@ -1629,11 +1629,22 @@
+@@ -1672,11 +1672,22 @@
  }
  
  bool HasPendingUncleanExit(Profile* profile) {
@@ -312,7 +312,7 @@
  StartupProfilePathInfo GetStartupProfilePath(
 --- a/chrome/browser/ui/views/session_crashed_bubble_view.cc
 +++ b/chrome/browser/ui/views/session_crashed_bubble_view.cc
-@@ -23,6 +23,8 @@
+@@ -24,6 +24,8 @@
  #include "chrome/browser/profiles/profile.h"
  #include "chrome/browser/sessions/exit_type_service.h"
  #include "chrome/browser/sessions/session_restore.h"
@@ -321,7 +321,7 @@
  #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
-@@ -99,9 +101,26 @@
+@@ -101,9 +103,26 @@
  
  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kUmaConsentCheckboxId);
  
@@ -349,7 +349,7 @@
      if (ExitTypeService* exit_type_service =
              ExitTypeService::GetInstanceForProfile(profile)) {
        crashed_lock_ = exit_type_service->CreateCrashedLock();
-@@ -119,11 +138,25 @@
+@@ -121,11 +140,25 @@
      dialog_model()->host()->Close();
  
      RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_STARTUP_PAGES);
@@ -375,7 +375,7 @@
    void OnWindowClosing() {
      if (ignored_) {
        RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_IGNORED);
-@@ -145,9 +178,17 @@
+@@ -147,9 +180,17 @@
      dialog_model()->host()->Close();
  
      RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_RESTORED);
@@ -394,7 +394,7 @@
    }
  
    void MaybeEnableUma() {
-@@ -180,6 +221,7 @@
+@@ -182,6 +223,7 @@
      return true;
    }
  
@@ -402,59 +402,7 @@
    bool ignored_ = true;
    std::unique_ptr<ExitTypeService::CrashedLock> crashed_lock_;
  };
-@@ -226,22 +268,40 @@
-     return;
-   }
- 
-+  // Mori: this offers the sessions that are held, so without one there is
-+  // nothing to ask.
-+  SessionService* session_service =
-+      SessionServiceFactory::GetForProfile(browser->GetProfile());
-+  if (!session_service) {
-+    return;
-+  }
-+
-   // Observes possible browser removal before Show is called.
-   auto browser_observer =
-       std::make_unique<SessionCrashedBubbleView::BrowserRemovalObserver>(
-           browser);
- 
--  if (DoesSupportConsentCheck()) {
--    GoogleUpdateSettings::CollectStatsConsentTaskRunner()
--        ->PostTaskAndReplyWithResult(
--            FROM_HERE,
--            base::BindOnce(&GoogleUpdateSettings::GetCollectStatsConsent),
--            base::BindOnce(&SessionCrashedBubbleView::Show,
--                           std::move(browser_observer), skip_tab_checking));
--  } else {
--    SessionCrashedBubbleView::Show(std::move(browser_observer),
--                                   skip_tab_checking, false);
--  }
-+  session_service->HasHeldSessions(base::BindOnce(
-+      [](std::unique_ptr<SessionCrashedBubbleView::BrowserRemovalObserver>
-+             browser_observer,
-+         bool skip_tab_checking, bool has_held_sessions) {
-+        if (!has_held_sessions) {
-+          return;
-+        }
-+        if (DoesSupportConsentCheck()) {
-+          GoogleUpdateSettings::CollectStatsConsentTaskRunner()
-+              ->PostTaskAndReplyWithResult(
-+                  FROM_HERE,
-+                  base::BindOnce(&GoogleUpdateSettings::GetCollectStatsConsent),
-+                  base::BindOnce(&SessionCrashedBubbleView::Show,
-+                                 std::move(browser_observer),
-+                                 skip_tab_checking));
-+        } else {
-+          SessionCrashedBubbleView::Show(std::move(browser_observer),
-+                                         skip_tab_checking, false);
-+        }
-+      },
-+      std::move(browser_observer), skip_tab_checking));
- }
- 
- // static
-@@ -285,9 +345,9 @@
+@@ -226,9 +268,9 @@
      return nullptr;
    }
  
@@ -467,7 +415,7 @@
  
    auto bubble_delegate_unique =
        std::make_unique<SessionCrashedBubbleDelegate>(browser->GetProfile());
-@@ -301,7 +361,10 @@
+@@ -242,7 +284,10 @@
        .SetDialogDestroyingCallback(
            base::BindOnce(&SessionCrashedBubbleDelegate::OnWindowClosing,
                           base::Unretained(bubble_delegate)))
@@ -479,7 +427,7 @@
  
    if (offer_uma_optin) {
      RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_OPTIN_BAR_SHOWN);
-@@ -333,7 +396,7 @@
+@@ -274,7 +319,7 @@
            l10n_util::GetStringUTF16(IDS_SESSION_CRASHED_VIEW_RESTORE_BUTTON)));
  
    auto bubble = std::make_unique<views::BubbleDialogModelHost>(
@@ -488,6 +436,52 @@
  
    views::BubbleDialogDelegate* bubble_ptr = bubble.get();
    g_instance_for_test = bubble_ptr;
+@@ -322,19 +367,35 @@
+     return;
+   }
+ 
++  // Mori: this offers the sessions that are held, so without one there is
++  // nothing to ask.
++  SessionService* session_service =
++      SessionServiceFactory::GetForProfile(browser->GetProfile());
++  if (!session_service) {
++    return;
++  }
++
+   // Observes possible browser removal before Show is called.
+   auto browser_observer = std::make_unique<BrowserRemovalObserver>(browser);
+ 
+-  if (DoesSupportConsentCheck()) {
+-    GoogleUpdateSettings::CollectStatsConsentTaskRunner()
+-        ->PostTaskAndReplyWithResult(
+-            FROM_HERE,
+-            base::BindOnce(&GoogleUpdateSettings::GetCollectStatsConsent),
+-            base::BindOnce(&Show, std::move(browser_observer),
+-                           skip_tab_checking));
+-  } else {
+-    Show(std::move(browser_observer), skip_tab_checking, false);
+-  }
++  session_service->HasHeldSessions(base::BindOnce(
++      [](std::unique_ptr<BrowserRemovalObserver> browser_observer,
++         bool skip_tab_checking, bool has_held_sessions) {
++        if (!has_held_sessions) {
++          return;
++        }
++        if (DoesSupportConsentCheck()) {
++          GoogleUpdateSettings::CollectStatsConsentTaskRunner()
++              ->PostTaskAndReplyWithResult(
++                  FROM_HERE,
++                  base::BindOnce(&GoogleUpdateSettings::GetCollectStatsConsent),
++                  base::BindOnce(&Show, std::move(browser_observer),
++                                 skip_tab_checking));
++        } else {
++          Show(std::move(browser_observer), skip_tab_checking, false);
++        }
++      },
++      std::move(browser_observer), skip_tab_checking));
+ }
+ 
+ // static
 --- a/components/sessions/core/command_storage_backend.cc
 +++ b/components/sessions/core/command_storage_backend.cc
 @@ -4,6 +4,8 @@
@@ -820,7 +814,7 @@
  
 --- a/components/sessions/core/tab_restore_service_impl.cc
 +++ b/components/sessions/core/tab_restore_service_impl.cc
-@@ -601,6 +601,11 @@
+@@ -602,6 +602,11 @@
  
    void LoadTabsFromLastSession();
  
@@ -832,7 +826,7 @@
    void DeleteLastSession();
  
    bool IsLoaded() const;
-@@ -892,6 +897,21 @@
+@@ -904,6 +909,21 @@
                       weak_factory_.GetWeakPtr()));
  }
  
@@ -854,7 +848,7 @@
  void TabRestoreServiceImpl::PersistenceDelegate::DeleteLastSession() {
    command_storage_manager_->DeleteLastSession();
  }
-@@ -1941,6 +1961,16 @@
+@@ -1967,6 +1987,16 @@
    }
  }
  
@@ -873,9 +867,9 @@
    // When a persistence delegate has been created, it must be shut down and
 --- a/components/sessions/core/tab_restore_service_impl.h
 +++ b/components/sessions/core/tab_restore_service_impl.h
-@@ -68,6 +68,12 @@
+@@ -74,6 +74,12 @@
        SessionID id,
-       WindowOpenDisposition disposition) override;
+       ui::mojom::WindowOpenDisposition disposition) override;
    void LoadTabsFromLastSession() override;
 +
 +  // Mori: makes the windows of a session nothing reopened the newest entries,

@@ -15,13 +15,17 @@ std::unique_ptr<views::EventMonitor> MonitorWindow(
     ui::EventObserver* observer,
     views::Widget* widget,
     const std::set<ui::EventType>& types) {
+  ui::EventTypeSet event_types;
+  for (ui::EventType type : types) {
+    event_types.Put(type);
+  }
 #if defined(USE_AURA)
   // A window monitor misses events over the page, a window of its own.
   return views::EventMonitor::CreateApplicationMonitor(
-      observer, widget->GetNativeWindow(), types);
+      observer, widget->GetNativeWindow(), event_types);
 #else
   return views::EventMonitor::CreateWindowMonitor(
-      observer, widget->GetNativeWindow(), types);
+      observer, widget->GetNativeWindow(), event_types);
 #endif
 }
 

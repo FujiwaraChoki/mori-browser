@@ -3,8 +3,8 @@
 Mori's shared desktop browser is built into ungoogled-chromium using Views.
 See [BUILDING.md](../BUILDING.md) for current platform setup and
 [the archived decision record](../docs/archive/DECISIONS-linux-chromium.md)
-for the migration history. The shared patch baseline is Chromium 157.0.8103.38.
-It is built and tested on Linux; Windows and macOS builds of the 157 port are
+for the migration history. The shared patch baseline is Chromium 159.0.8154.58.
+It is built and tested on Linux; Windows and macOS builds of the 159 port are
 pending.
 
 - `mori/`: Mori's C++ (Views) sources. `build.sh` links this folder into the

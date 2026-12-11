@@ -1,24 +1,6 @@
---- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_layout.cc
-+++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_layout.cc
-@@ -259,7 +259,14 @@
-     auto* child = row.view.get();
-     const int x = horizontal_padding + row.indent;
-     if (row.hidden) {
--      layouts.child_layouts.emplace_back(child, false, gfx::Rect());
-+      // Mori: retain the row's horizontal geometry and collapse it beneath
-+      // its folder. Empty bounds at (0, 0) make reopening rows fly diagonally
-+      // from the top of the sidebar, including nested folder headers.
-+      const int available_width = size_bounds.width().is_bounded()
-+          ? std::max(0, size_bounds.width().value() - x - horizontal_padding)
-+          : child->GetPreferredSize(size_bounds).width();
-+      layouts.child_layouts.emplace_back(
-+          child, false, gfx::Rect(x, height, available_width, 0));
-       continue;
-     }
-     const bool is_tab_row = std::ranges::find(children, child) != children.end();
 --- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
-@@ -715,16 +715,40 @@
+@@ -893,20 +893,49 @@
          }
        } else if (auto start_it = start_view_layout_map_.find(child_view);
                   start_it != start_view_layout_map_.end()) {
@@ -60,24 +42,29 @@
          // In the case layouts are updated mid-animation, ensure any previously
          // added views that are now treated as moved views are snapped to being
          // opaque.
--        if (child_view->layer() && (child_view->layer()->opacity() != 1.0f)) {
-+        if (!opening_sidebar_row && child_view->layer() &&
-+            (child_view->layer()->opacity() != 1.0f)) {
-           child_view->layer()->SetOpacity(1.0f);
-           // Mori: and back to full size.
-           SetMoriScale(child_view, target_it->second.bounds, 1.0);
+-        if (ui::Layer* const layer = GetLayoutAnimationLayer(child_view);
+-            layer && layer->opacity() != 1.0f) {
+-          layer->SetOpacity(1.0f);
+-          // Mori: and back to full size.
+-          SetMoriScale(child_view, target_it->second.bounds, 1.0);
++        if (!opening_sidebar_row) {
++          if (ui::Layer* const layer = GetLayoutAnimationLayer(child_view);
++              layer && layer->opacity() != 1.0f) {
++            layer->SetOpacity(1.0f);
++            // Mori: and back to full size.
++            SetMoriScale(child_view, target_it->second.bounds, 1.0);
++          } else if (child_view->layer() &&
++                     child_view->layer()->opacity() != 1.0f) {
++            child_view->layer()->SetOpacity(1.0f);
++            SetMoriScale(child_view, target_it->second.bounds, 1.0);
++          }
+         }
+       } else if (!delegate_->ShouldSnapToTarget(*child_view)) {
+         // Added child.
 --- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager_unittest.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager_unittest.cc
-@@ -14,6 +14,7 @@
- #include "base/time/time.h"
- #include "testing/gmock/include/gmock/gmock.h"
- #include "testing/gtest/include/gtest/gtest.h"
-+#include "ui/compositor/layer.h"
- #include "ui/gfx/animation/animation.h"
- #include "ui/gfx/animation/animation_test_api.h"
- #include "ui/gfx/geometry/rect.h"
-@@ -35,6 +36,23 @@
-   MOCK_METHOD(void, OnAnimationEnded, (), (override));
+@@ -45,6 +45,23 @@
+   MOCK_METHOD(bool, ShouldAnimateLayout, (), (override));
  };
  
 +// Models a nested folder's child at a nonzero sidebar offset.
@@ -100,7 +87,7 @@
  class TestLayoutManager : public views::LayoutManagerBase {
   public:
    explicit TestLayoutManager(
-@@ -196,6 +214,75 @@
+@@ -214,6 +231,76 @@
    raw_ptr<TabCollectionAnimatingLayoutManager> layout_manager_;
  };
  
@@ -114,7 +101,8 @@
 +  auto folder_layout = std::make_unique<FolderTransitionLayout>();
 +  auto* folder = folder_layout.get();
 +  SetLayoutManager(std::make_unique<TabCollectionAnimatingLayoutManager>(
-+      std::move(folder_layout), *layout_manager_delegate(), animation_axis()));
++      std::move(folder_layout), *layout_manager_delegate(),
++      animation_coordinator(), animation_axis()));
 +  widget()->SetBounds(gfx::Rect(0, 0, 200, 200));
 +  auto* child = host_view()->AddChildView(std::make_unique<views::View>());
 +  widget()->LayoutRootViewIfNecessary();
@@ -176,3 +164,23 @@
  TEST_P(TabCollectionAnimatingLayoutManagerTest, AddChild) {
    const bool is_vertical =
        animation_axis() ==
+--- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
+@@ -99,7 +99,16 @@
+     auto* child = row.view.get();
+     const int x = horizontal_padding + row.indent;
+     if (row.hidden) {
+-      layouts.child_layouts.emplace_back(child, false, gfx::Rect());
++      // Mori: retain the row's horizontal geometry and collapse it beneath
++      // its folder. Empty bounds at (0, 0) make reopening rows fly diagonally
++      // from the top of the sidebar, including nested folder headers.
++      const int available_width =
++          size_bounds.width().is_bounded()
++              ? std::max(0,
++                         size_bounds.width().value() - x - horizontal_padding)
++              : child->GetPreferredSize(size_bounds).width();
++      layouts.child_layouts.emplace_back(
++          child, false, gfx::Rect(x, height, available_width, 0));
+       continue;
+     }
+     const bool is_tab_row =

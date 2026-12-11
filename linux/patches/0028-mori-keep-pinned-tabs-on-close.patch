@@ -9,7 +9,7 @@
  #include <algorithm>
  #include <memory>
  #include <numeric>
-@@ -1459,6 +1461,10 @@
+@@ -1452,6 +1454,10 @@
  }
  
  void CloseTab(BrowserWindowInterface* browser) {
@@ -22,7 +22,7 @@
    tabs::TabInterface* active_tab = browser->GetTabStripModel()->GetActiveTab();
 --- a/chrome/browser/ui/browser_commands_browsertest.cc
 +++ b/chrome/browser/ui/browser_commands_browsertest.cc
-@@ -807,66 +807,58 @@
+@@ -816,66 +816,58 @@
    EXPECT_TRUE(ToastController::From(browser())->IsShowingToast());
  }
  

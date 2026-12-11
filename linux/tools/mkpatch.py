@@ -20,9 +20,9 @@ GROUPS = {
     "0002-mori-hooks": [
         "chrome/browser/ui/browser_command_controller.cc",
         "chrome/browser/ui/accelerator_table.cc",
-        "chrome/browser/ui/BUILD.gn",
         "chrome/browser/ui/color/BUILD.gn",
         "chrome/browser/ui/color/chrome_color_mixers.cc",
+        "chrome/browser/ui/views/frame/BUILD.gn",
     ],
     "0003-mori-profile-and-policy-dirs": [
         "chrome/common/chrome_paths_linux.cc",
@@ -48,12 +48,10 @@ GROUPS = {
     ],
     "0007-mori-sidebar-rows": [
         "chrome/browser/ui/tabs/vertical_tab_strip_state.h",
-        "chrome/browser/ui/views/tabs/common/tab_strip_view.cc",
-        "chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc",
-        "chrome/browser/ui/views/tabs/common/tab_group_view_layout.cc",
-        "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_layout.cc",
+        "chrome/browser/ui/views/tabs/common/tab_group_view_vertical_layout.cc",
+        "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc",
         "chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc",
-        "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.cc",
+        "chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc",
         "chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_bottom_container.cc",
         "chrome/browser/ui/views/bookmarks/bookmark_page_action_controller.cc",
         "chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc",
@@ -77,7 +75,7 @@ GROUPS = {
         "chrome/browser/ui/views/tabs/common/tab_view.cc",
     ],
     "0014-mori-boosts": [
-        "chrome/browser/ui/tab_helpers.cc",
+        "chrome/browser/ui/tabs/tab_features.cc",
     ],
     "0015-mori-theme-wash": [
         "chrome/browser/ui/views/frame/themed_background.cc",
@@ -128,6 +126,7 @@ GROUPS = {
         "components/collaboration_strings.grdp",
         "components/commerce_strings.grdp",
         "components/contextual_cueing_strings.grdp",
+        "components/contextual_tasks_strings.grdp",
         "components/enterprise_strings.grdp",
         "components/error_page_strings.grdp",
         "components/facilitated_payments_strings.grdp",
@@ -185,7 +184,8 @@ GROUPS = {
         "chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc",
     ],
     "0031-mori-favorites-grid": [
-        "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc",
+        "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h",
+        "chrome/browser/ui/views/tabs/common/pinned_tab_container_view_vertical_layout.cc",
     ],
     "0029-mori-smooth-corners": [
         "ui/gfx/canvas.cc",

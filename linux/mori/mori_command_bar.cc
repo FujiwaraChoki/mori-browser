@@ -8,7 +8,9 @@
 #include "chrome/browser/ui/views/mori/mori_little.h"
 
 #include <algorithm>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,6 +23,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "chrome/browser/autocomplete/autocomplete_classifier_factory.h"
 #include "chrome/browser/autocomplete/chrome_autocomplete_provider_client.h"
 #include "chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
@@ -28,6 +31,11 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+#include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
+#include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -35,6 +43,8 @@
 #include "chrome/browser/ui/views/mori/mori_assistant.h"
 #include "chrome/browser/ui/views/mori/mori_commands.h"
 #include "chrome/browser/ui/views/mori/mori_icons.h"
+#include "chrome/browser/ui/views/mori/mori_tab_names.h"
+#include "chrome/browser/ui/views/mori/mori_folders.h"
 #include "chrome/browser/ui/views/mori/mori_new_tab.h"
 #include "chrome/browser/ui/views/mori/mori_overlay.h"
 #include "chrome/browser/ui/views/mori/mori_settings.h"
@@ -49,6 +59,10 @@
 #include "components/omnibox/browser/autocomplete_match_type.h"
 #include "components/omnibox/browser/autocomplete_result.h"
 #include "components/omnibox/browser/favicon_cache.h"
+#include "components/omnibox/browser/shortcuts_backend.h"
+#include "chrome/browser/autocomplete/shortcuts_backend_factory.h"
+#include "ui/base/window_open_disposition.h"
+#include "ui/gfx/range/range.h"
 #include "base/task/cancelable_task_tracker.h"
 #include "components/history/core/browser/history_service.h"
 #include "components/history/core/browser/history_types.h"
@@ -163,11 +177,6 @@ BarColors ColorsFor(const views::View* view) {
   return c;
 }
 
-bool IsTabMatch(const AutocompleteMatch& match) {
-  return match.type == omnibox::AutocompleteMatchType::kOpenTab ||
-         match.has_tab_match.value_or(false);
-}
-
 // One result: icon, title, " — source", and "Switch to Tab" for open tabs.
 class ResultRow : public views::Button {
   METADATA_HEADER(ResultRow, views::Button)
@@ -232,6 +241,7 @@ class ResultRow : public views::Button {
     shortcut_->SetText(shortcut);
     shortcut_->SetVisible(!shortcut.empty());
     title_->SetText(title);
+    SetTooltipText(source.empty() ? title : title + u" — " + source);
     source_->SetText(source);
     dash_->SetVisible(!source.empty());
     source_->SetVisible(!source.empty());
@@ -384,7 +394,7 @@ class CommandBar : public views::View,
     field_->SetController(this);
     field_->SetBackgroundEnabled(false);
     field_->SetBorder(nullptr);
-    field_->SetPlaceholderText(u"Search or enter address");
+    field_->SetPlaceholderText(u"Search or enter address, > actions, @tabs, @history, @spaces");
     field_->SetFontList(UiFont(gfx::Font::Weight::NORMAL));
     field_->SetTextColorId(kColorOmniboxText);
     field_->SetPlaceholderTextColorId(kColorOmniboxResultsTextDimmed);
@@ -415,9 +425,13 @@ class CommandBar : public views::View,
 
     controller_ = std::make_unique<AutocompleteController>(
         std::make_unique<ChromeAutocompleteProviderClient>(profile_),
+        // Not Chromium's unscoped open-tab provider: it is made for the
+        // @tabs keyword, lets every open tab be the default match, and
+        // absorbs the history match for the same page, completion and all.
+        // Chromium marks matches open in a tab anyway (has_tab_match).
         AutocompleteControllerConfig{
-            .provider_types = AutocompleteClassifier::DefaultOmniboxProviders(),
-            .unscoped_open_tab_suggestions = true});
+            .provider_types =
+                AutocompleteClassifier::DefaultOmniboxProviders()});
     controller_observation_.Observe(controller_.get());
     browser_view_observation_.Observe(browser_view_);
   }
@@ -476,10 +490,23 @@ class CommandBar : public views::View,
         !IsNewTabPage(contents->GetVisibleURL())) {
       text = base::UTF8ToUTF16(contents->GetVisibleURL().spec());
     }
+    if (mode == CommandBarMode::kSpaces) {
+      text = u"@spaces ";
+    }
+    user_text_ = text;
+    inline_text_.clear();
+    allow_inline_ = false;
     field_->SetText(text);
-    field_->SelectAll(false);
-    ask_hint_->SetVisible(!text.empty());
-    ShowIdle();
+    if (mode == CommandBarMode::kSpaces) {
+      field_->SetSelectedRange(gfx::Range(text.size()));
+      selected_ = 0;
+      ask_hint_->SetVisible(false);
+      SearchLocal();
+    } else {
+      field_->SelectAll(false);
+      ask_hint_->SetVisible(!text.empty());
+      ShowIdle();
+    }
     GetWidget()->StackAtTop();
     GetWidget()->Show();
     field_->RequestFocus();
@@ -494,10 +521,28 @@ class CommandBar : public views::View,
   }
 
   // views::TextfieldController:
+  void OnBeforeUserAction(views::Textfield* sender) override {
+    before_text_ = std::u16string(field_->GetText());
+    before_selection_ = field_->GetSelectedRange();
+  }
+
   void ContentsChanged(views::Textfield* sender,
                        const std::u16string& new_contents) override {
+    // As in Chromium's address bar: complete inline only while typing at the
+    // end of the text. After a deletion, Backspace over a completion
+    // included, completing would put back what was just removed.
+    const gfx::Range selection = field_->GetSelectedRange();
+    const bool deleted = new_contents.size() < before_text_.size() &&
+                         selection.GetMin() <= before_selection_.GetMin();
+    allow_inline_ = !deleted && selection.is_empty() &&
+                    selection.end() == new_contents.size() &&
+                    !field_->IsIMEComposing();
+    user_text_ = new_contents;
+    inline_text_.clear();
+    before_text_ = new_contents;
+    before_selection_ = selection;
     selected_ = 0;
-    ask_hint_->SetVisible(!new_contents.empty());
+    ask_hint_->SetVisible(!new_contents.empty() && !LocalQuery());
     StartAutocomplete();
   }
 
@@ -511,7 +556,11 @@ class CommandBar : public views::View,
         Hide();
         return true;
       case ui::VKEY_RETURN:
-        OpenSelected();
+        if (key_event.IsControlDown() && !TypedText().empty() && !LocalQuery()) {
+          OpenWithCom(DispositionFor(key_event));
+        } else {
+          OpenSelected(DispositionFor(key_event));
+        }
         return true;
       case ui::VKEY_DOWN:
         MoveSelection(1);
@@ -519,9 +568,18 @@ class CommandBar : public views::View,
       case ui::VKEY_UP:
         MoveSelection(-1);
         return true;
+      case ui::VKEY_PRIOR:
+        SelectRow(0);
+        return true;
+      case ui::VKEY_NEXT:
+        SelectRow(VisibleMatches() - 1);
+        return true;
+      // Shift+Delete forgets the highlighted page, as in Chromium.
+      case ui::VKEY_DELETE:
+        return key_event.IsShiftDown() && DeleteSelected();
       // Tab asks the assistant about what's typed (Mori).
       case ui::VKEY_TAB:
-        if (!key_event.IsShiftDown() && !field_->GetText().empty()) {
+        if (!key_event.IsShiftDown() && !TypedText().empty() && !LocalQuery()) {
           Ask();
         }
         return true;
@@ -533,7 +591,23 @@ class CommandBar : public views::View,
   // AutocompleteController::Observer:
   void OnResultChanged(AutocompleteController* controller,
                        bool default_match_changed) override {
+    if (idle_ || LocalQuery()) {
+      return;
+    }
+    // Results arrive in several passes. Keep a row picked with the arrow
+    // keys picked, even when it moves.
+    const std::u16string picked = selected_ > 0 ? RowKey(selected_) : u"";
+    UpdateInlineAutocompletion();
     RebuildMatches();
+    if (!picked.empty()) {
+      selected_ = 0;
+      for (int i = 0; i < VisibleMatches(); ++i) {
+        if (RowKey(i) == picked) {
+          selected_ = i;
+          break;
+        }
+      }
+    }
     selected_ = std::min(selected_, std::max<int>(0, VisibleMatches() - 1));
     UpdateResults();
     UpdateBounds();
@@ -547,8 +621,192 @@ class CommandBar : public views::View,
   }
 
  private:
-  void StartAutocomplete() {
-    const std::u16string text(field_->GetText());
+  // One row of results, in display order.
+  struct Row {
+    enum class Kind { kCommand, kMatch, kAsk };
+    Kind kind;
+    // Into `commands_` or `matches_`.
+    size_t index = 0;
+  };
+
+  // Alt+Enter opens in a new tab, Shift+Enter in a new window, as in
+  // Chromium's address bar.
+  static std::optional<WindowOpenDisposition> DispositionFor(
+      const ui::KeyEvent& event) {
+    if (event.IsAltDown()) {
+      return WindowOpenDisposition::kNewForegroundTab;
+    }
+    if (event.IsShiftDown()) {
+      return WindowOpenDisposition::kNewWindow;
+    }
+    return std::nullopt;
+  }
+
+  // What the user typed, without the completion still selected after it.
+  std::u16string TypedText() const {
+    std::u16string text(field_->GetText());
+    if (!inline_text_.empty() && text == user_text_ + inline_text_ &&
+        field_->GetSelectedRange() ==
+            gfx::Range(text.size(), user_text_.size())) {
+      return user_text_;
+    }
+    return text;
+  }
+
+  bool LocalQuery() const {
+    return user_text_ == u"@spaces" || user_text_.starts_with(u"@spaces ") ||
+           user_text_.starts_with(u">") || user_text_ == u"@tabs" ||
+           user_text_.starts_with(u"@tabs ") || user_text_ == u"@history" ||
+           user_text_.starts_with(u"@history ");
+  }
+
+  // Spaces use Chromium's named windows, so tab, folder, and favorite
+  // ownership and crash restoration stay with the existing session model.
+  void SearchSpaces(BrowserWindowInterface* browser) {
+    const std::u16string name(base::TrimWhitespace(
+        std::u16string_view(user_text_).substr(7), base::TRIM_ALL));
+    ProfileBrowserCollection::GetForProfile(browser->GetProfile())
+        ->ForEach(
+            [&](BrowserWindowInterface* target) {
+              if (target == browser || target->IsDeleteScheduled() ||
+                  target->GetProfile() != browser->GetProfile() ||
+                  target->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
+                return true;
+              }
+              auto* metadata = WindowMetadataController::From(target);
+              if (!metadata) {
+                return true;
+              }
+              auto title = base::UTF8ToUTF16(metadata->user_title());
+              if (title.empty()) {
+                title = metadata->GetWindowTitleForCurrentTab(false);
+              }
+              if (FuzzyMatch(title, name)) {
+                commands_.push_back(
+                    {title, &LucideIcon("layers"), u"Switch",
+                     base::BindRepeating(
+                         [](base::WeakPtr<BrowserWindowInterface> b) {
+                           if (b && !b->IsDeleteScheduled()) {
+                             b->GetWindow()->Show();
+                             b->GetWindow()->Activate();
+                           }
+                         },
+                         target->GetWeakPtr())});
+              }
+              return commands_.size() < kMaxResults - 2;
+            },
+            BrowserCollection::Order::kActivation);
+    commands_.push_back(
+        {name.empty() ? u"New Space…" : u"New Space · " + name,
+         &LucideIcon("plus"), u"",
+         base::BindRepeating(
+             [](BrowserWindowInterface* source, const std::u16string& name) {
+               auto* target = CreateBrowserWindow(
+                   BrowserWindowCreateParams(source->GetProfile(), true));
+               if (!target) {
+                 return;
+               }
+               chrome::NewTab(target, NewTabTypes::kNewTabCommand);
+               target->GetWindow()->Show();
+               if (name.empty()) {
+                 chrome::ExecuteCommand(target, IDC_NAME_WINDOW);
+               } else if (auto* metadata =
+                              WindowMetadataController::From(target)) {
+                 metadata->SetWindowUserTitle(base::UTF16ToUTF8(name));
+               }
+             },
+             browser, name)});
+    commands_.push_back({u"Rename Current Space…", &LucideIcon("pencil"), u"",
+                         base::BindRepeating(
+                             [](BrowserWindowInterface* b) {
+                               chrome::ExecuteCommand(b, IDC_NAME_WINDOW);
+                             },
+                             browser)});
+  }
+
+  // Local scopes bypass the network suggestion providers and URL classifier.
+  void SearchLocal() {
+    controller_->Stop(AutocompleteStopReason::kClobbered);
+    history_tracker_.TryCancelAll();
+    matches_.clear();
+    commands_.clear();
+    rows_data_.clear();
+    has_default_ = false;
+    idle_ = false;
+    auto* browser = browser_view_->browser();
+    if (user_text_.starts_with(u"@spaces")) {
+      SearchSpaces(browser);
+    } else if (user_text_.starts_with(u"@history")) {
+      if (auto* service = HistoryServiceFactory::GetForProfile(
+              profile_, ServiceAccessType::EXPLICIT_ACCESS)) {
+        history::QueryOptions options;
+        options.max_count = kIdleRows * 2;
+        options.duplicate_policy = history::QueryOptions::REMOVE_ALL_DUPLICATES;
+        service->QueryHistory(
+            std::u16string(base::TrimWhitespace(
+                std::u16string_view(user_text_).substr(8), base::TRIM_ALL)),
+            options,
+            base::BindOnce(&CommandBar::OnIdleHistory,
+                           weak_factory_.GetWeakPtr()),
+            &history_tracker_);
+      }
+    } else if (user_text_.starts_with(u">")) {
+      commands_ = MatchCommands(browser, user_text_,
+                                std::numeric_limits<size_t>::max());
+      std::ranges::stable_sort(commands_, [this](const auto& a, const auto& b) {
+        if (a.match != b.match) {
+          return a.match < b.match;
+        }
+        return std::ranges::find(recent_, a.title) <
+               std::ranges::find(recent_, b.title);
+      });
+      if (commands_.size() > kMaxResults) {
+        commands_.resize(kMaxResults);
+      }
+    } else {
+      auto* model = browser->GetTabStripModel();
+      for (int i = 0; i < model->count() && commands_.size() < kMaxResults;
+           ++i) {
+        auto* tab = model->GetTabAtIndex(i);
+        auto* contents = tab->GetContents();
+        auto title = GetTabName(contents).value_or(contents->GetTitle());
+        if (auto folder = GetTabFolder(tab)) {
+          title = folder->name + u" / " + title;
+        }
+        const auto& url = contents->GetLastCommittedURL();
+        if (!FuzzyMatch(title + u" " + base::UTF8ToUTF16(url.spec()),
+                        std::u16string_view(user_text_).substr(5))) {
+          continue;
+        }
+        commands_.push_back(
+            {title.empty() ? base::UTF8ToUTF16(url.spec()) : title,
+             &LucideIcon("app-window"), base::UTF8ToUTF16(url.host()),
+             base::BindRepeating(
+                 [](BrowserWindowInterface* browser, tabs::TabHandle handle) {
+                   auto* model = browser->GetTabStripModel();
+                   if (auto* tab = handle.Get()) {
+                     int index = model->GetIndexOfTab(tab);
+                     if (index != TabStripModel::kNoTab) {
+                       model->ActivateTabAt(index);
+                     }
+                   }
+                 },
+                 browser, tab->GetHandle())});
+      }
+    }
+    for (size_t i = 0; i < commands_.size(); ++i) {
+      rows_data_.push_back({Row::Kind::kCommand, i});
+    }
+    UpdateResults();
+    UpdateBounds();
+  }
+
+  void StartAutocomplete(const std::string& desired_tld = std::string()) {
+    const std::u16string text = user_text_;
+    if (LocalQuery()) {
+      SearchLocal();
+      return;
+    }
     if (InternalAddress(text).is_valid()) {
       controller_->Stop(AutocompleteStopReason::kClobbered);
       history_tracker_.TryCancelAll();
@@ -569,10 +827,11 @@ class CommandBar : public views::View,
       return;
     }
     idle_ = false;
-    AutocompleteInput input(text, text.size(),
+    AutocompleteInput input(text, text.size(), desired_tld,
                             metrics::OmniboxEventProto::OTHER,
                             ChromeAutocompleteSchemeClassifier(profile_));
-    input.set_prevent_inline_autocomplete(true);
+    input.set_prevent_inline_autocomplete(!allow_inline_ ||
+                                          !desired_tld.empty());
     content::WebContents* contents =
         browser_view_->browser()->GetTabStripModel()->GetActiveWebContents();
     if (mode_ == CommandBarMode::kCurrentTab && contents) {
@@ -582,15 +841,45 @@ class CommandBar : public views::View,
     controller_->Start(input);
   }
 
+  // Shows Chromium's completion of what was typed after the caret, selected,
+  // as its address bar does: "chat" becomes "chat[gpt.com]", and Enter opens
+  // chatgpt.com. Only while the field still shows exactly what the bar put
+  // there, so it never overwrites the user's own edits or caret.
+  void UpdateInlineAutocompletion() {
+    std::u16string completion;
+    if (allow_inline_ && !field_->IsIMEComposing()) {
+      if (const AutocompleteMatch* match =
+              controller_->result().default_match()) {
+        completion = match->inline_autocompletion;
+      }
+    }
+    if (completion == inline_text_) {
+      return;
+    }
+    const size_t typed = user_text_.size();
+    const gfx::Range shown =
+        inline_text_.empty() ? gfx::Range(typed)
+                             : gfx::Range(typed + inline_text_.size(), typed);
+    if (field_->GetText() != user_text_ + inline_text_ ||
+        field_->GetSelectedRange() != shown) {
+      return;
+    }
+    inline_text_ = completion;
+    field_->SetText(user_text_ + inline_text_);
+    field_->SetSelectedRange(gfx::Range(typed + inline_text_.size(), typed));
+  }
+
   // Nothing typed yet: recent tabs and pages, none highlighted.
   void ShowIdle() {
     controller_->Stop(AutocompleteStopReason::kClobbered);
     history_tracker_.TryCancelAll();
     idle_ = true;
     selected_ = -1;
-    ask_ = false;
+    inline_text_.clear();
+    has_default_ = false;
     commands_.clear();
     matches_.clear();
+    rows_data_.clear();
     BrowserWindowInterface* browser = browser_view_->browser();
     TabStripModel* model = browser->GetTabStripModel();
     std::vector<tabs::TabInterface*> tabs;
@@ -611,6 +900,12 @@ class CommandBar : public views::View,
         break;
       }
       content::WebContents* contents = tab->GetContents();
+      // Several tabs on one page are one row: the most recent one.
+      if (std::ranges::any_of(matches_, [&](const AutocompleteMatch& m) {
+            return m.destination_url == contents->GetLastCommittedURL();
+          })) {
+        continue;
+      }
       AddIdleMatch(omnibox::AutocompleteMatchType::kOpenTab,
                    contents->GetLastCommittedURL(), contents->GetTitle());
     }
@@ -636,11 +931,12 @@ class CommandBar : public views::View,
     match.contents = base::UTF8ToUTF16(url.spec());
     match.description = title;
     match.transition = ui::PAGE_TRANSITION_TYPED;
+    rows_data_.push_back({Row::Kind::kMatch, matches_.size()});
     matches_.push_back(std::move(match));
   }
 
   void OnIdleHistory(history::QueryResults results) {
-    if (!idle_) {
+    if (!idle_ && !user_text_.starts_with(u"@history")) {
       return;
     }
     for (const history::URLResult& result : results) {
@@ -664,75 +960,121 @@ class CommandBar : public views::View,
     UpdateBounds();
   }
 
-  // Commands come first, then Chromium's suggestions, then Ask Assistant.
-  int VisibleMatches() const {
-    return static_cast<int>(commands_.size() + matches_.size()) + (ask_ ? 1 : 0);
+  int VisibleMatches() const { return static_cast<int>(rows_data_.size()); }
+
+  // Identifies a row across result passes.
+  std::u16string RowKey(int index) const {
+    const Row& row = rows_data_[index];
+    if (row.kind == Row::Kind::kAsk) {
+      return u"ask";
+    }
+    if (row.kind == Row::Kind::kCommand) {
+      return u"command:" + commands_[row.index].title;
+    }
+    const AutocompleteMatch& match = matches_[row.index];
+    return (SwitchesToTab(row) ? u"tab:" : u"page:") +
+           base::UTF8ToUTF16(match.destination_url.spec());
   }
 
-  // The bar's results in display order. When the input looks like an
-  // address, the address itself goes first, so Enter loads it rather than
-  // searching for it or switching to an open tab on the same site.
+  bool IsDefaultRow(const Row& row) const {
+    return row.kind == Row::Kind::kMatch && has_default_ && row.index == 0;
+  }
+
+  // Open-tab rows switch to their tab. Chromium's default match, the one
+  // Enter opens, loads the page even when another tab shows it.
+  bool SwitchesToTab(const Row& row) const {
+    if (row.kind != Row::Kind::kMatch) {
+      return false;
+    }
+    const AutocompleteMatch& match = matches_[row.index];
+    return match.type == omnibox::AutocompleteMatchType::kOpenTab ||
+           (!IsDefaultRow(row) && match.has_tab_match.value_or(false));
+  }
+
+  // The rows in display order. Enter opens the first, which is Chromium's
+  // default match: it already decides between an address, a page from
+  // history (completed inline) and a search, the way its address bar does.
+  // A command only goes first when its whole name was typed ("settings")
+  // and nothing was completed inline; partial matches follow the default,
+  // and keyword matches ("chat" for Assistant) come after the pages.
   void RebuildMatches() {
     matches_.clear();
     commands_.clear();
-    ask_ = false;
-    if (field_->GetText().empty()) {
+    rows_data_.clear();
+    has_default_ = false;
+    if (user_text_.empty()) {
       return;
     }
-    const GURL internal_url = InternalAddress(field_->GetText());
+    const GURL internal_url = InternalAddress(user_text_);
     if (internal_url.is_valid()) {
       AutocompleteMatch match(nullptr, 0, true,
                               omnibox::AutocompleteMatchType::kUrlWhatYouTyped);
       match.destination_url = internal_url;
-      match.contents = std::u16string(field_->GetText());
+      match.contents = user_text_;
       match.description = internal_url.host() == "settings"
                               ? u"Mori Settings"
                               : base::UTF8ToUTF16(internal_url.host());
       match.transition = ui::PAGE_TRANSITION_TYPED;
       matches_.push_back(std::move(match));
+      has_default_ = true;
+      rows_data_.push_back({Row::Kind::kMatch, 0});
       return;
     }
     // Mori offers to ask the assistant about anything but an address.
-    ask_ = !input_is_url_;
-    const size_t max_results = kMaxResults - (ask_ ? 1 : 0);
+    const bool ask = !input_is_url_;
     if (!input_is_url_) {
-      commands_ = MatchCommands(browser_view_->browser(), field_->GetText(),
-                                kMaxCommands);
+      commands_ =
+          MatchCommands(browser_view_->browser(), user_text_, kMaxCommands);
     }
-    for (const AutocompleteMatch& match : controller_->result()) {
-      if (matches_.size() + commands_.size() == max_results) {
+    const AutocompleteResult& result = controller_->result();
+    const AutocompleteMatch* default_match = result.default_match();
+    if (default_match && default_match->destination_url.is_valid()) {
+      matches_.push_back(*default_match);
+      has_default_ = true;
+      // Enter loads the default page. When a tab already shows it, the next
+      // row switches to that tab, as in Firefox and Zen.
+      if (default_match->has_tab_match.value_or(false)) {
+        AutocompleteMatch tab = *default_match;
+        tab.type = omnibox::AutocompleteMatchType::kOpenTab;
+        tab.inline_autocompletion.clear();
+        matches_.push_back(std::move(tab));
+      }
+    }
+    const size_t room = kMaxResults - commands_.size() - (ask ? 1 : 0);
+    for (const AutocompleteMatch& match : result) {
+      if (matches_.size() >= room) {
         break;
       }
-      if (match.destination_url.is_valid()) {
+      if (&match != default_match && match.destination_url.is_valid() &&
+          !(default_match &&
+            match.destination_url == default_match->destination_url)) {
         matches_.push_back(match);
       }
     }
-    // Otherwise Mori's order: the search for what was typed, the search
-    // suggestions, then tabs, history and bookmarks.
-    if (!input_is_url_) {
-      std::ranges::stable_partition(matches_, [](const AutocompleteMatch& m) {
-        return m.type == omnibox::AutocompleteMatchType::kSearchWhatYouTyped;
-      });
-      auto rest = std::ranges::find_if(matches_, [](const AutocompleteMatch& m) {
-        return m.type != omnibox::AutocompleteMatchType::kSearchWhatYouTyped;
-      });
-      std::stable_partition(rest, matches_.end(),
-                            [](const AutocompleteMatch& m) {
-                              return AutocompleteMatch::IsSearchType(m.type);
-                            });
+    auto add_commands = [&](CommandMatch kind) {
+      for (size_t i = 0; i < commands_.size(); ++i) {
+        if (commands_[i].match == kind) {
+          rows_data_.push_back({Row::Kind::kCommand, i});
+        }
+      }
+    };
+    if (inline_text_.empty()) {
+      add_commands(CommandMatch::kExact);
     }
-    if (input_is_url_ && !matches_.empty()) {
-      auto address = std::ranges::find_if(matches_, [](const auto& m) {
-        return m.type == omnibox::AutocompleteMatchType::kUrlWhatYouTyped;
-      });
-      if (address == matches_.end()) {
-        address = std::ranges::find_if(matches_, [](const auto& m) {
-          return !IsTabMatch(m) && !AutocompleteMatch::IsSearchType(m.type);
-        });
-      }
-      if (address != matches_.end()) {
-        std::rotate(matches_.begin(), address, address + 1);
-      }
+    size_t next = 0;
+    if (has_default_) {
+      rows_data_.push_back({Row::Kind::kMatch, next++});
+    }
+    if (!inline_text_.empty()) {
+      add_commands(CommandMatch::kExact);
+    }
+    add_commands(CommandMatch::kTitle);
+    for (; next < matches_.size(); ++next) {
+      rows_data_.push_back({Row::Kind::kMatch, next});
+    }
+    add_commands(CommandMatch::kKeyword);
+    if (ask) {
+      rows_data_.push_back({Row::Kind::kAsk});
     }
   }
 
@@ -741,8 +1083,8 @@ class CommandBar : public views::View,
     while (static_cast<int>(rows_.size()) < count) {
       const int index = rows_.size();
       rows_.push_back(results_->AddChildView(std::make_unique<ResultRow>(
-          base::BindRepeating(&CommandBar::OpenMatch, base::Unretained(this),
-                              index))));
+          base::BindRepeating(&CommandBar::OpenRow, base::Unretained(this),
+                              index, std::optional<WindowOpenDisposition>()))));
     }
     for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
       ResultRow* row = rows_[i];
@@ -751,19 +1093,21 @@ class CommandBar : public views::View,
         continue;
       }
       row->SetHighlighted(i == selected_);
-      if (ask_ && i == count - 1) {
+      const Row& data = rows_data_[i];
+      if (data.kind == Row::Kind::kAsk) {
         row->SetContent(ui::ImageModel::FromVectorIcon(LucideIcon("sparkles")),
-                        std::u16string(field_->GetText()), u"Ask Assistant",
-                        false, u"", /*accent_icon=*/true);
+                        TypedText(), u"Ask Assistant", false, u"",
+                        /*accent_icon=*/true);
         continue;
       }
-      if (i < static_cast<int>(commands_.size())) {
-        const CommandItem& command = commands_[i];
+      if (data.kind == Row::Kind::kCommand) {
+        const CommandItem& command = commands_[data.index];
         row->SetContent(ui::ImageModel::FromVectorIcon(*command.icon),
-                        command.title, u"", false, command.shortcut);
+                        command.title, user_text_.starts_with(u"@tabs") ? u"Switch to tab" : u"Action",
+                        false, command.shortcut);
         continue;
       }
-      const AutocompleteMatch& match = matches_[i - commands_.size()];
+      const AutocompleteMatch& match = matches_[data.index];
       const bool search = AutocompleteMatch::IsSearchType(match.type);
       ui::ImageModel icon = ui::ImageModel::FromVectorIcon(
           match.GetVectorIcon(/*is_bookmark=*/false));
@@ -796,7 +1140,7 @@ class CommandBar : public views::View,
           source = host;
         }
       }
-      row->SetContent(icon, title, source, IsTabMatch(match), u"");
+      row->SetContent(icon, title, source, SwitchesToTab(data), u"");
     }
     const bool has_rows = count > 0;
     hairline_->SetVisible(has_rows);
@@ -810,71 +1154,172 @@ class CommandBar : public views::View,
     if (count == 0) {
       return;
     }
-    selected_ = selected_ < 0 ? (delta > 0 ? 0 : count - 1)
-                              : (selected_ + delta + count) % count;
+    SelectRow(selected_ < 0 ? (delta > 0 ? 0 : count - 1)
+                            : (selected_ + delta + count) % count);
+  }
+
+  void SelectRow(int index) {
+    if (index < 0 || index >= VisibleMatches()) {
+      return;
+    }
+    selected_ = index;
     UpdateResults();
   }
 
-  void OpenSelected() {
-    if (selected_ < 0) {
+  void OpenSelected(std::optional<WindowOpenDisposition> disposition) {
+    if (selected_ >= 0 && selected_ < VisibleMatches()) {
+      OpenRow(selected_, disposition);
+      return;
+    }
+    if (LocalQuery()) {
+      return;
+    }
+    // Nothing highlighted: the untouched address from Ctrl+L loads again, as
+    // in Chromium, and an empty field closes the bar.
+    const std::u16string text(
+        base::TrimWhitespace(field_->GetText(), base::TRIM_ALL));
+    if (text.empty()) {
       Hide();
       return;
     }
-    if (VisibleMatches() == 0) {
-      if (field_->GetText().empty()) {
-        Hide();
-      }
-      return;
+    AutocompleteMatch match;
+    if (AutocompleteClassifier* classifier =
+            AutocompleteClassifierFactory::GetForProfile(profile_)) {
+      classifier->Classify(text, false, false,
+                           metrics::OmniboxEventProto::OTHER, &match, nullptr);
     }
-    OpenMatch(selected_);
+    if (match.destination_url.is_valid()) {
+      Load(match, /*switch_to_tab=*/false, disposition);
+    }
   }
 
-  void OpenMatch(int index) {
-    if (index >= VisibleMatches()) {
+  // Ctrl+Enter adds www. and .com, as in Chromium: "example" opens
+  // www.example.com.
+  void OpenWithCom(std::optional<WindowOpenDisposition> disposition) {
+    user_text_ = TypedText();
+    inline_text_.clear();
+    allow_inline_ = false;
+    field_->SetText(user_text_);
+    StartAutocomplete("com");
+    const AutocompleteMatch* match = controller_->result().default_match();
+    if (match && match->destination_url.is_valid()) {
+      const AutocompleteMatch copy = *match;
+      Load(copy, /*switch_to_tab=*/false, disposition);
+    }
+  }
+
+  void OpenRow(int index, std::optional<WindowOpenDisposition> disposition) {
+    if (index < 0 || index >= VisibleMatches()) {
       return;
     }
-    if (ask_ && index == VisibleMatches() - 1) {
+    const Row row = rows_data_[index];
+    if (row.kind == Row::Kind::kAsk) {
       Ask();
       return;
     }
-    if (index < static_cast<int>(commands_.size())) {
-      base::RepeatingClosure run = commands_[index].run;
+    if (row.kind == Row::Kind::kCommand) {
+      if (!user_text_.starts_with(u"@")) {
+        const auto& title = commands_[row.index].title;
+        std::erase(recent_, title);
+        recent_.insert(recent_.begin(), title);
+        if (recent_.size() > kMaxResults) {
+          recent_.pop_back();
+        }
+      }
+      base::RepeatingClosure run = commands_[row.index].run;
       Hide();
       run.Run();
       return;
     }
-    AutocompleteMatch match = matches_[index - commands_.size()];
+    const AutocompleteMatch match = matches_[row.index];
     if (!match.destination_url.is_valid()) {
       return;
     }
-    BrowserWindowInterface* browser = browser_view_->browser();
-    const GURL internal_url = InternalAddress(field_->GetText());
-    Hide();
-    // The root settings address opens Mori's native sheet. Subpages and other
+    const GURL internal_url = InternalAddress(user_text_);
+    // Teach Chromium where this text led, as its address bar does, so the
+    // shortcuts provider completes it next time.
+    if (!idle_ && !LocalQuery() && !internal_url.is_valid() && !user_text_.empty()) {
+      if (scoped_refptr<ShortcutsBackend> shortcuts =
+              ShortcutsBackendFactory::GetForProfile(profile_)) {
+        shortcuts->AddOrUpdateShortcut(user_text_, match);
+      }
+    }
+    // The root settings address opens Mori's native tab. Subpages and other
     // internal addresses retain Chromium's full WebUI (permissions, etc.).
     if (internal_url.is_valid() && internal_url.host() == "settings" &&
         internal_url.path() == "/" && !internal_url.has_query() &&
-        !internal_url.has_ref() && ShowSettings(browser)) {
-      return;
+        !internal_url.has_ref()) {
+      BrowserWindowInterface* browser = browser_view_->browser();
+      Hide();
+      if (ShowSettings(browser)) {
+        return;
+      }
     }
+    Load(match, SwitchesToTab(row), disposition);
+  }
+
+  void Load(const AutocompleteMatch& match,
+            bool switch_to_tab,
+            std::optional<WindowOpenDisposition> disposition) {
+    BrowserWindowInterface* browser = browser_view_->browser();
+    Hide();
     NavigateParams params(browser, match.destination_url, match.transition);
-    const bool switch_to_tab = IsTabMatch(match) && !IsLittleWindow(browser);
-    if (switch_to_tab) {
-      params.disposition = WindowOpenDisposition::SWITCH_TO_TAB;
+    const bool little = IsLittleWindow(browser);
+    if (disposition && !little) {
+      params.disposition = *disposition;
+    } else if (switch_to_tab && !little) {
+      params.disposition = WindowOpenDisposition::kSwitchToTab;
     } else if (mode_ == CommandBarMode::kNewTab) {
-      params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+      params.disposition = WindowOpenDisposition::kNewForegroundTab;
+    } else {
+      params.disposition = WindowOpenDisposition::kCurrentTab;
+    }
+    if (params.disposition == WindowOpenDisposition::kNewForegroundTab) {
       // New tabs go to the top of the tabs, under the favorites.
       params.tabstrip_index = IndexForNewTab(browser);
-    } else {
-      params.disposition = WindowOpenDisposition::CURRENT_TAB;
     }
     params.window_action = NavigateParams::WindowAction::kShowWindow;
     Navigate(&params);
   }
 
+  // Shift+Delete removes the highlighted page from history.
+  bool DeleteSelected() {
+    if (selected_ < 0 || selected_ >= VisibleMatches()) {
+      return false;
+    }
+    const Row row = rows_data_[selected_];
+    if (row.kind != Row::Kind::kMatch) {
+      return false;
+    }
+    const AutocompleteMatch match = matches_[row.index];
+    if (!idle_) {
+      if (!match.SupportsDeletion()) {
+        return false;
+      }
+      controller_->DeleteMatch(match);
+      return true;
+    }
+    if (match.type != omnibox::AutocompleteMatchType::kHistoryUrl) {
+      return false;
+    }
+    if (history::HistoryService* history = HistoryServiceFactory::GetForProfile(
+            profile_, ServiceAccessType::EXPLICIT_ACCESS)) {
+      history->DeleteURLs({match.destination_url});
+    }
+    matches_.erase(matches_.begin() + row.index);
+    rows_data_.clear();
+    for (size_t i = 0; i < matches_.size(); ++i) {
+      rows_data_.push_back({Row::Kind::kMatch, i});
+    }
+    selected_ = std::min(selected_, VisibleMatches() - 1);
+    UpdateResults();
+    UpdateBounds();
+    return true;
+  }
+
   void Ask() {
     const std::string prompt =
-        base::UTF16ToUTF8(base::TrimWhitespace(field_->GetText(), base::TRIM_ALL));
+        base::UTF16ToUTF8(base::TrimWhitespace(TypedText(), base::TRIM_ALL));
     BrowserWindowInterface* browser = browser_view_->browser();
     Hide();
     if (!prompt.empty()) {
@@ -910,8 +1355,9 @@ class CommandBar : public views::View,
     const int width = std::min(
         std::clamp(static_cast<int>(area.width() * 0.63), 560, 910),
         area.width() - 32);
-    const int top =
-        std::clamp(static_cast<int>(area.height() * 0.316), 16, 296);
+    const int panel_height = GetPreferredSize().height() - kShadowInsets.height();
+    const int top = std::clamp(static_cast<int>(area.height() * 0.316), 16,
+        std::max(16, std::min(296, area.height() - panel_height - 16)));
     gfx::Rect bounds(area.x() + (area.width() - width) / 2 -
                          kShadowInsets.left(),
                      area.y() + top - kShadowInsets.top(),
@@ -932,12 +1378,23 @@ class CommandBar : public views::View,
   raw_ptr<views::View> ask_hint_ = nullptr;
   raw_ptr<views::Label> tab_key_ = nullptr;
   raw_ptr<views::Label> ask_label_ = nullptr;
-  // The last row asks the assistant about what's typed.
-  bool ask_ = false;
   std::u16string engine_name_;
   std::vector<raw_ptr<ResultRow>> rows_;
+  std::vector<Row> rows_data_;
   std::vector<AutocompleteMatch> matches_;
+  // Whether matches_[0] is Chromium's default match.
+  bool has_default_ = false;
   std::vector<CommandItem> commands_;
+  std::vector<std::u16string> recent_;
+  // What the user typed; the field may also show `inline_text_` after it,
+  // selected.
+  std::u16string user_text_;
+  std::u16string inline_text_;
+  // Whether the last edit may be completed inline.
+  bool allow_inline_ = false;
+  // The field before the current edit, to tell typing from deleting.
+  std::u16string before_text_;
+  gfx::Range before_selection_;
   bool input_is_url_ = false;
   // Nothing typed since the bar opened (or the field was cleared).
   bool idle_ = false;

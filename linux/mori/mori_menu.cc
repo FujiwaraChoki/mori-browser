@@ -227,6 +227,31 @@ base::RepeatingClosure OnTab(
       tab->GetHandle(), std::move(run));
 }
 
+// Undo only while the entry is still an ordinary tab in this window.
+// A later move to a different folder or Space takes precedence.
+void OfferRestore(BrowserWindowInterface* browser, tabs::TabHandle handle,
+                  std::optional<std::string> folder) {
+  ShowToast(browser, folder ? u"Removed from folder" : u"Removed from favorites",
+            base::BindOnce([](base::WeakPtr<BrowserWindowInterface> b,
+                              tabs::TabHandle handle,
+                              std::optional<std::string> folder) {
+              auto* tab = handle.Get();
+              if (!b || !tab || tab->IsPinned() || GetTabFolder(tab)) {
+                return;
+              }
+              auto* model = b->GetTabStripModel();
+              const int index = model->GetIndexOfTab(tab);
+              if (index == TabStripModel::kNoTab) {
+                return;
+              }
+              if (!folder) {
+                model->SetTabPinned(index, true);
+              } else if (GetFolder(*folder)) {
+                AddTabToFolder(b.get(), tab, *folder);
+              }
+            }, browser->GetWeakPtr(), handle, std::move(folder)));
+}
+
 // The tabs that aren't favorites, in sidebar order.
 std::vector<tabs::TabHandle> UnpinnedTabs(TabStripModel* model) {
   std::vector<tabs::TabHandle> out;
@@ -438,6 +463,7 @@ void ShowTabMenu(BrowserWindowInterface* browser,
   const bool is_web = url.SchemeIsHTTPOrHTTPS();
   const bool favorite = tab->IsPinned();
   const bool selected = model->GetActiveTab() == tab;
+  const bool saved = favorite || GetTabFolder(tab).has_value();
   auto* host = new MenuHost(browser);
 
   // Mori's tab menu (tab_entries in menus.rs), in its order.
@@ -475,8 +501,12 @@ void ShowTabMenu(BrowserWindowInterface* browser,
                             [](BrowserWindowInterface* b,
                                tabs::TabInterface* t) {
                               TabStripModel* m = b->GetTabStripModel();
-                              m->SetTabPinned(m->GetIndexOfTab(t),
-                                              !t->IsPinned());
+                              const bool removing = t->IsPinned();
+                              auto handle = t->GetHandle();
+                              m->SetTabPinned(m->GetIndexOfTab(t), !removing);
+                              if (removing) {
+                                OfferRestore(b, handle, std::nullopt);
+                              }
                             },
                             browser)));
   host->Item(u"Duplicate Tab", "copy",
@@ -545,7 +575,14 @@ void ShowTabMenu(BrowserWindowInterface* browser,
                OnTab(tab, base::BindRepeating(&NewFolderWithTab, browser)));
     if (in_folder) {
       host->Item(u"Remove from Folder", "minus",
-                 OnTab(tab, base::BindRepeating(&RemoveTabFromFolder, browser)));
+                 OnTab(tab, base::BindRepeating(
+                     [](BrowserWindowInterface* b, tabs::TabInterface* t) {
+                       if (auto folder = GetTabFolder(t)) {
+                         auto handle = t->GetHandle();
+                         RemoveTabFromFolder(b, t);
+                         OfferRestore(b, handle, folder->id);
+                       }
+                     }, browser)));
     }
   }
   host->Item(u"Select All Tabs", "list-checks",
@@ -577,9 +614,9 @@ void ShowTabMenu(BrowserWindowInterface* browser,
   }
 
   host->Separator();
-  if (!selected && !favorite && !contents->WasDiscarded() &&
+  if (!selected && !contents->WasDiscarded() &&
       !contents->IsCurrentlyAudible()) {
-    host->Item(u"Sleep Tab", "moon",
+    host->Item(saved ? u"Unload Saved Tab" : u"Sleep Tab", "moon",
                OnTab(tab, base::BindRepeating([](tabs::TabInterface* t) {
                        if (auto* lifecycle = resource_coordinator::
                                TabLifecycleUnitExternal::FromWebContents(
@@ -590,7 +627,9 @@ void ShowTabMenu(BrowserWindowInterface* browser,
                      })));
   }
   std::vector<tabs::TabHandle> others = UnpinnedTabs(model);
-  std::erase(others, tab->GetHandle());
+  std::erase_if(others, [tab](const tabs::TabHandle& other) {
+    return other.Get() == tab || GetTabFolder(other.Get()).has_value();
+  });
   host->Item(u"Close Other Tabs", "x",
              base::BindRepeating(&CloseTabs, model, others),
              /*enabled=*/!others.empty());
@@ -606,10 +645,16 @@ void ShowTabMenu(BrowserWindowInterface* browser,
                base::BindRepeating(&CloseTabs, model, below),
                /*enabled=*/!below.empty());
   }
-  host->Item(u"Close Tab", "x",
-             base::BindRepeating(&CloseTabs, model,
-                                 std::vector<tabs::TabHandle>{tab->GetHandle()}),
-             /*enabled=*/!favorite, selected ? IDC_CLOSE_TAB : 0);
+  if (saved) {
+    if (selected) {
+      host->Command(IDC_CLOSE_TAB, u"Unload Saved Tab", "moon");
+    }
+  } else {
+    host->Item(u"Close Tab", "x",
+               base::BindRepeating(&CloseTabs, model,
+                                   std::vector<tabs::TabHandle>{tab->GetHandle()}),
+               /*enabled=*/true, selected ? IDC_CLOSE_TAB : 0);
+  }
   host->Command(IDC_RESTORE_TAB, u"Reopen Closed Tab", "rotate-ccw");
   host->Run(parent, point, source_type);
 }

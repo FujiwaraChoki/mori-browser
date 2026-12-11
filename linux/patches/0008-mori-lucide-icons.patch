@@ -22,7 +22,7 @@
    }
 --- a/ui/gfx/BUILD.gn
 +++ b/ui/gfx/BUILD.gn
-@@ -385,6 +385,11 @@
+@@ -384,6 +384,11 @@
        "paint_throbber.cc",
        "paint_throbber.h",
        "paint_vector_icon.cc",

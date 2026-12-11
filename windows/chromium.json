@@ -1,8 +1,8 @@
 {
-  "version": "157.0.8103.38",
-  "revision": "a733b5afbb3ba618844ff8876b89ad1a774b2f18",
+  "version": "159.0.8154.58",
+  "revision": "dddaafb376caed960222ec039fe068737c3bb2db",
   "channel": "stable",
-  "ungoogled_release": "157.0.8103.38-1",
-  "ungoogled_revision": "de09e0c70c6bc1ac83d4ecdfd0e82c7e250c9a3c",
-  "default_checkout": "C:\\mori-build-157"
+  "ungoogled_release": "159.0.8154.58-1",
+  "ungoogled_revision": "a0d83e70ad876025e7727266318c9e8d23b98a3b",
+  "default_checkout": "C:\\mori-build-159"
 }

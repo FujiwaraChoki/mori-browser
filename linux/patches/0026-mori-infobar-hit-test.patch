@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -4627,6 +4627,15 @@
+@@ -4705,6 +4705,15 @@
  }
  
  int BrowserView::NonClientHitTest(const gfx::Point& point) {

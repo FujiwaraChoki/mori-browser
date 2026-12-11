@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -61,6 +61,12 @@
+@@ -63,6 +63,12 @@
  #include "chrome/browser/ui/actions/command_action_updater.h"
  #include "chrome/browser/ui/browser_actions.h"
  #include "chrome/browser/ui/browser_commands.h"
@@ -13,7 +13,7 @@
  #include "chrome/browser/ui/browser_element_identifiers.h"
  #include "chrome/browser/ui/browser_select_file_dialog_controller.h"
  #include "chrome/browser/ui/browser_window.h"
-@@ -540,6 +546,15 @@
+@@ -556,6 +562,15 @@
    }
  #endif
  
@@ -26,10 +26,10 @@
 +    return true;
 +  }
 +
-   return command_id == IDC_CLOSE_TAB || command_id == IDC_CLOSE_WINDOW ||
-          command_id == IDC_NEW_INCOGNITO_WINDOW ||
-          command_id == IDC_NEW_ISOLATED_WINDOW || command_id == IDC_NEW_TAB ||
-@@ -719,7 +734,9 @@
+   return IsReservedCommand(command_id);
+ }
+ 
+@@ -739,7 +754,9 @@
        ToggleTabScrollButtonsPin(browser_);
        break;
      case IDC_TOGGLE_VERTICAL_TABS:
@@ -40,7 +40,7 @@
        break;
      case IDC_TOGGLE_VERTICAL_TABS_COLLAPSE:
  #if !BUILDFLAG(IS_MAC)
-@@ -764,6 +781,10 @@
+@@ -784,6 +801,10 @@
        CloseWindow(browser_);
        break;
      case IDC_NEW_TAB: {
@@ -51,7 +51,7 @@
        NewTab(browser_, NewTabTypes::kNewTabCommand);
        break;
      }
-@@ -945,7 +966,8 @@
+@@ -965,7 +986,8 @@
        SavePage(browser_);
        break;
      case IDC_BOOKMARK_THIS_TAB:
@@ -61,7 +61,7 @@
        break;
      case IDC_BOOKMARK_ALL_TABS:
        BookmarkAllTabs(browser_);
-@@ -1133,6 +1155,10 @@
+@@ -1153,6 +1175,10 @@
          break;
        }
        base::RecordAction(base::UserMetricsAction("Accel_Focus_Location"));
@@ -72,7 +72,7 @@
        FocusLocationBar(browser_);
        break;
      case IDC_FOCUS_SEARCH:
-@@ -1295,6 +1321,11 @@
+@@ -1315,6 +1341,11 @@
        ShowAvatarMenu(browser_);
        break;
      case IDC_SHOW_HISTORY:
@@ -84,7 +84,7 @@
        ShowHistory(webui::GetBrowserForOpeningWebUi(browser_));
        break;
      case IDC_SHOW_HISTORY_CLUSTERS_SIDE_PANEL:
-@@ -1324,6 +1355,10 @@
+@@ -1348,6 +1379,10 @@
                            chrome::kPerformanceSubPage);
        break;
      case IDC_OPTIONS:
@@ -95,7 +95,7 @@
        ShowSettings(webui::GetBrowserForOpeningWebUi(browser_));
        break;
      case IDC_EDIT_SEARCH_ENGINES:
-@@ -1644,6 +1679,11 @@
+@@ -1668,6 +1703,11 @@
        break;
      }
      default:
@@ -107,7 +107,7 @@
        LOG(WARNING) << "Received Unimplemented Command: " << id;
        break;
    }
-@@ -1789,6 +1829,11 @@
+@@ -1808,6 +1848,11 @@
      return;
    }
  
@@ -130,9 +130,9 @@
  #include <stddef.h>
  
  #include <algorithm>
-@@ -352,6 +354,9 @@
-                          std::end(kTabGroupAcceleratorMap));
- #endif  // !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_CHROMEOS)
+@@ -425,6 +427,9 @@
+     }
+ #endif  // !BUILDFLAG(IS_ANDROID)
  
 +    // Mori: Mori 3's shortcuts (Ctrl+S, Alt+1-9, ...).
 +    mori::ApplyMoriAccelerators(accelerators);
@@ -142,7 +142,7 @@
      }
 --- a/chrome/browser/ui/color/BUILD.gn
 +++ b/chrome/browser/ui/color/BUILD.gn
-@@ -22,6 +22,8 @@
+@@ -23,6 +23,8 @@
      "chrome_color_mixer.h",
      "chrome_color_mixers.cc",
      "chrome_color_mixers.h",
@@ -153,7 +153,7 @@
      "material_chrome_color_mixer.cc",
 --- a/chrome/browser/ui/color/chrome_color_mixers.cc
 +++ b/chrome/browser/ui/color/chrome_color_mixers.cc
-@@ -23,6 +23,7 @@
+@@ -21,6 +21,7 @@
  #include "chrome/browser/ui/color/omnibox_color_mixer.h"
  #include "chrome/browser/ui/color/product_specifications_color_mixer.h"
  #include "chrome/browser/ui/color/tab_strip_color_mixer.h"
@@ -161,7 +161,7 @@
  #include "ui/color/color_provider_utils.h"
  
  namespace {
-@@ -87,6 +88,7 @@
+@@ -65,6 +66,7 @@
  
    // Must be the last one in order to override other mixer colors.
    AddNativeChromeColorMixer(provider, key);
@@ -171,9 +171,9 @@
      key.custom_theme->AddColorMixers(provider, key);
 --- a/chrome/browser/ui/views/frame/BUILD.gn
 +++ b/chrome/browser/ui/views/frame/BUILD.gn
-@@ -767,6 +767,8 @@
-     "//chrome/browser:browser_public_dependencies",
-   ]
+@@ -753,6 +753,8 @@
+   sources = [ "browser_view.cc" ]
+   public_deps = [ ":browser_view_header" ]
    deps = [
 +    # Mori: its browser UI (linux/mori), linked into the browser here.
 +    "//chrome/browser/ui/views/mori",

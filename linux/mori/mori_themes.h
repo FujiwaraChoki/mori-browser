@@ -7,6 +7,7 @@
 
 #include <array>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "base/callback_list.h"
@@ -29,6 +30,23 @@ namespace mori {
 // The theme's gradient; none is the plain chrome.
 using ThemeColors = std::optional<std::pair<SkColor, SkColor>>;
 
+struct ThemePreset {
+  const char16_t* name;
+  SkColor base;
+  SkColor accent;
+};
+
+inline constexpr ThemePreset kThemePresets[] = {
+    {u"Forest", 0xFF17221D, 0xFF94C5A5},
+    {u"Mist", 0xFFEEF1EF, 0xFF477563},
+    {u"Midnight", 0xFF111318, 0xFF94AAEF},
+    {u"Graphite", 0xFF202124, 0xFFD0D3D8},
+    {u"Sakura", 0xFFF6EEF1, 0xFFB66B87},
+    {u"Sand", 0xFFF3EEE5, 0xFF98734E},
+    {u"Matcha", 0xFFE8EDDF, 0xFF668557},
+    {u"OLED", 0xFF000000, 0xFFACB8CA},
+};
+
 // Mori's colour pairs (workspace.rs NEW_SPACE_COLORS).
 inline constexpr std::array<std::pair<SkColor, SkColor>, 8> kThemeGradients = {{
     {SkColorSetRGB(0x6E, 0x5B, 0xD8), SkColorSetRGB(0x9B, 0x5B, 0xD8)},
@@ -41,6 +59,10 @@ inline constexpr std::array<std::pair<SkColor, SkColor>, 8> kThemeGradients = {{
     {SkColorSetRGB(0x8E, 0x5B, 0xD0), SkColorSetRGB(0xC8, 0x5B, 0xA8)},
 }};
 
+// Copyable color pairs for theme sharing, e.g. "#17221D #94C5A5".
+std::u16string ThemeCode(ThemeColors colors);
+ThemeColors ParseThemeCode(const std::u16string& text);
+bool HasNamedSpace(BrowserWindowInterface* browser);
 ThemeColors GetTheme(BrowserWindowInterface* browser);
 void SetTheme(BrowserWindowInterface* browser, ThemeColors colors);
 

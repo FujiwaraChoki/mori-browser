@@ -1,0 +1,29 @@
+--- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
++++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
+@@ -253,6 +253,8 @@
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
+         // BUILDFLAG(IS_CHROMEOS)
+ 
++#include "base/functional/bind.h"
++#include "base/memory/ref_counted_memory.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_ui.h"
+ #include "content/public/browser/web_ui_controller.h"
+@@ -267,9 +269,14 @@
+   explicit MoriSettingsUI(content::WebUI* ui) : WebUIController(ui) {
+     auto* source = content::WebUIDataSource::CreateAndAdd(
+         ui->GetWebContents()->GetBrowserContext(), "mori-settings");
+-    source->SetResourcePathToResponse(
+-        "", "<!doctype html><meta name=color-scheme content='light dark'>"
+-            "<title>Mori Settings</title>");
++    source->SetRequestFilter(
++        base::BindRepeating([](const std::string& path) { return path.empty(); }),
++        base::BindRepeating([](const std::string&,
++                               content::WebUIDataSource::GotDataCallback reply) {
++          std::move(reply).Run(base::MakeRefCounted<base::RefCountedString>(
++              "<!doctype html><meta name=color-scheme content='light dark'>"
++              "<title>Mori Settings</title>"));
++        }));
+   }
+ };
+ }  // namespace

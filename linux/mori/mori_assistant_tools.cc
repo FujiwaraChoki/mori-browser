@@ -1640,7 +1640,7 @@ class ToolRun {
     }
     NavigateParams params(Browser(), GURL(url),
                           ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
-    params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+    params.disposition = WindowOpenDisposition::kNewForegroundTab;
     params.tabstrip_index = IndexForNewTab(Browser());
     ::Navigate(&params);
     tabs::TabInterface* tab =

@@ -63,13 +63,18 @@ setup_toolchain_mori() {
             "${devtools}/scripts/build/ninja/bundle.gni"
     fi
 
-    # Likewise chromium-154-revert-typescript-changes expects /usr/bin/tsc
-    # (the portable Docker image installs the latest typescript from npm).
+    # Likewise chromium-157-typescript expects /usr/bin/tsc and
+    # third_party/typescript/linux-amd64/src/lib/tsc (the portable Docker
+    # image installs typescript from npm).
     local ts_version=7.0.2
-    if [ ! -x "${_tools}/typescript-${ts_version}/node_modules/.bin/tsc" ]; then
+    local tsc_bin="${_tools}/typescript-${ts_version}/node_modules/.bin/tsc"
+    if [ ! -x "${tsc_bin}" ]; then
         npm install --prefix "${_tools}/typescript-${ts_version}" --no-save --no-audit --no-fund "typescript@${ts_version}"
     fi
-    sed -i "s|tsc_binary = \"/usr/bin/tsc\"|tsc_binary = \"${_tools}/typescript-${ts_version}/node_modules/.bin/tsc\"|" \
+    mkdir -p "${_src_dir}/third_party/typescript/linux-amd64/src/lib"
+    ln -sf "${tsc_bin}" "${_src_dir}/third_party/typescript/linux-amd64/src/lib/tsc"
+    sed -i "s|\"/usr/bin/tsc\"|\"${tsc_bin}\"|" \
+        "${_src_dir}/third_party/typescript/tsgo.gni" \
         "${devtools}/scripts/build/typescript/typescript_vars.gni"
 
     local clang_bin="${_src_dir}/third_party/llvm-build/Release+Asserts/bin"
@@ -88,7 +93,7 @@ write_dev_gn_args() {
     mkdir -p "${_out_dir}"
     {
         cat "${_main_repo}/flags.gn" "${_root}/flags.linux.gn" \
-            | grep -v -E '^(is_official_build|symbol_level|blink_symbol_level)='
+            | grep -v -E '^(is_official_build|symbol_level|blink_symbol_level|rust_crubit_root|added_rust_stdlib_libs)='
         cat <<'GN'
 # --- Mori development overrides ---
 is_official_build=false

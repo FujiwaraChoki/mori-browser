@@ -13,12 +13,15 @@
 # Everything but loopback goes to a proxy on a closed local port (Chromium sends
 # loopback direct), so a test cannot contact a real site, and the Codex CLI is
 # stubbed, so the assistant cannot use a real account.
+set -e
 H=$(cd "$(dirname "$0")" && pwd); R=${MORI_HARNESS_RUN:-$(cd "$H/../.." && pwd)/ungoogled-chromium-linux/harness-run}
-source $R/$1/env.sh; shift
+source "$H/instance.sh" || exit 1
+shift
 OUT=${MORI_OUT:-$(cd "$H/../.." && pwd)/ungoogled-chromium-linux/build/src/out/Default}
 
 if pgrep -f -- "--user-data-dir=$HL/profile( |$)" >/dev/null; then
   echo "run.sh: a browser is already using $HL/profile" >&2
+  exit 1
 fi
 
 # Chromium rewrites Preferences while it runs, so set these before launch.
